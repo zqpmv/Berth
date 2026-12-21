@@ -22,7 +22,7 @@ jobs:
           go-version-file: go.mod
       - uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.13
+          version: v2.16
 
   test:
     runs-on: ubuntu-latest
@@ -42,7 +42,7 @@ jobs:
           go-version-file: go.mod
       - name: Cache Caddy binaries
         id: caddy-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/caddy-bin
           key: caddy-${{ env.CADDY_VERSION }}-cloudflare-${{ runner.os }}
