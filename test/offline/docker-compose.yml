@@ -63,7 +63,7 @@ services:
     networks: [offline]
 
   mariadb:
-    image: mariadb:11.8
+    image: mariadb:12.3
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     environment:
       MARIADB_DATABASE: panel

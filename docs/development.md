@@ -4,7 +4,7 @@
 
 ```sh
 # MariaDB для интеграционных тестов
-docker run -d --name berth-test-db -e MARIADB_ROOT_PASSWORD=root -p 13306:3306 mariadb:11.8
+docker run -d --name berth-test-db -e MARIADB_ROOT_PASSWORD=root -p 13306:3306 mariadb:12.3
 # Caddy: обычный и с DNS-провайдером (для golden-тестов DNS-01)
 xcaddy build v2.11.9 --output ~/bin/caddy
 xcaddy build v2.11.9 --with github.com/caddy-dns/cloudflare --output ~/bin/caddy-dns

@@ -34,7 +34,7 @@ docker compose up -d --build
              └────────▲───────────────────────────┘
                       │ общий том caddy_run (0660)
              ┌────────┴──────────┐   сеть backend (internal)
-             │ panel (distroless)│──▶ mariadb:11.8 (секреты Docker)
+             │ panel (distroless)│──▶ mariadb:12.3 (секреты Docker)
              │  Go + HTMX        │──▶ docker-socket-proxy (только чтение)
              └───────────────────┘
 ```
@@ -442,4 +442,4 @@ Stage 5 adds server operations: a Server page with Caddy's documented global opt
 
 Stage 6 adds security and polish: Admin/Editor/Viewer roles, TOTP 2FA with recovery codes, OIDC single sign-on (Authentik, Keycloak, Authelia; PKCE, group→role mapping on every login, UserInfo fallback, no takeover of password accounts), strict session cookies with CSRF and rate limiting, sign-out everywhere, an audit log linked to config versions, password-encrypted backups (Argon2id + AES-256-GCM) of the whole database plus the CA keys with scheduled backups and version-checked restore — a backup restored on another machine brings back the sites and the same root CA — a REST API with scoped tokens and an OpenAPI 3.1 spec, a CodeMirror 6 editor under a strict CSP, On-Demand TLS gated by the panel's permission endpoint, `tls.certificates.automate`, read-only non-root containers, GitHub Actions CI (golangci-lint, tests, offline test, amd64/arm64 images) and an offline test on an `internal: true` network with step-ca.
 
-Stages 1–6 are implemented and tested against real Caddy 2.11.9 (including a full ACME issuance from its own `acme_server`), MariaDB 11.8 and headless Chromium. The Docker stack was brought up from scratch and checked end to end (publish, HTTPS, custom certificates, Caddy restart). `auto_https prefer_wildcard` is documented but missing in Caddy 2.11.9, so wildcards are done without it.
+Stages 1–6 are implemented and tested against real Caddy 2.11.9 (including a full ACME issuance from its own `acme_server`), MariaDB 12.3 LTS (earlier stages: 11.8) and headless Chromium. The Docker stack was brought up from scratch and checked end to end (publish, HTTPS, custom certificates, Caddy restart). `auto_https prefer_wildcard` is documented but missing in Caddy 2.11.9, so wildcards are done without it.
