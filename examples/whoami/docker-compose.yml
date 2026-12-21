@@ -1,0 +1,12 @@
+# A test app for Caddy Panel. Start it, then open "Containers" in the panel
+# and click "Publish" next to whoami.
+services:
+  whoami:
+    image: traefik/whoami
+    labels:
+      berth.subdomain: whoami # optional hint; the port is found from EXPOSE
+    networks: [caddy]
+
+networks:
+  caddy:
+    external: true

@@ -1,0 +1,134 @@
+{
+  "admin": {
+    "config": {
+      "persist": true
+    },
+    "listen": "unix//run/caddy/admin.sock|0660"
+  },
+  "apps": {
+    "http": {
+      "http_port": 80,
+      "https_port": 443,
+      "servers": {
+        "https": {
+          "@id": "server-https",
+          "listen": [
+            ":443"
+          ],
+          "routes": [
+            {
+              "@id": "route-nas",
+              "handle": [
+                {
+                  "errors": {
+                    "routes": [
+                      {
+                        "handle": [
+                          {
+                            "body": "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Maintenance</title><style>body{font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;background:#f6f7f9;color:#1f2328}main{text-align:center;padding:2rem}h1{font-size:1.4rem}</style></head><body><main><h1>Service temporarily unavailable</h1><p>Сервис временно недоступен. Попробуйте позже.</p></main></body></html>",
+                            "handler": "static_response",
+                            "headers": {
+                              "Content-Type": [
+                                "text/html; charset=utf-8"
+                              ],
+                              "Retry-After": [
+                                "30"
+                              ]
+                            },
+                            "status_code": 503
+                          }
+                        ],
+                        "match": [
+                          {
+                            "expression": "{http.error.status_code} in [502, 503, 504]"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "body": "Forbidden: LAN only",
+                          "handler": "static_response",
+                          "status_code": 403
+                        }
+                      ],
+                      "match": [
+                        {
+                          "not": [
+                            {
+                              "remote_ip": {
+                                "ranges": [
+                                  "192.168.0.0/16",
+                                  "172.16.0.0/12",
+                                  "10.0.0.0/8",
+                                  "127.0.0.1/8",
+                                  "fd00::/8",
+                                  "::1"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "terminal": true
+                    },
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "nas:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "nas.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        }
+      }
+    },
+    "pki": {
+      "certificate_authorities": {
+        "local": {
+          "install_trust": false,
+          "name": "Berth Local CA"
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "policies": [
+          {
+            "@id": "policy-internal-local",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "nas.home.lan"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

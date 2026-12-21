@@ -1,0 +1,26 @@
+{{define "title"}}{{.T "hi.version"}} #{{.Data.V.ID}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head">
+    <div>
+      <a class="back" href="/history">← {{$.T "hi.title"}}</a>
+      <h1>{{$.T "hi.version"}} #{{.V.ID}} {{if .Current}}<span class="pill pill-violet">{{$.T "hi.current"}}</span>{{end}}</h1>
+      <p class="muted">{{time .V.CreatedAt}} · {{.V.Username}} · {{.V.Comment}}</p>
+    </div>
+    {{if and ($.Can "admin") (not .Current) (eq .V.Status "applied")}}
+    <div class="actions">
+      <form method="post" action="/history/{{.V.ID}}/rollback" data-confirm="{{$.T "hi.rollback_confirm" .V.ID}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-primary">{{$.T "hi.rollback"}}</button></form>
+    </div>
+    {{end}}
+  </div>
+  {{template "flash" .Flash}}
+  {{if .V.Error}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{.V.Error}}</div></div>{{end}}
+  <section class="card">
+    <h2>{{$.T "hi.diff_prev"}}</h2>
+    {{template "diff" .Diff}}
+  </section>
+  <details class="card"><summary>JSON</summary><pre class="code">{{.V.Config}}</pre></details>
+</div>
+{{end}}
+{{end}}

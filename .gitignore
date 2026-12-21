@@ -1,0 +1,4 @@
+/secrets/
+/panel
+*.test
+node_modules/

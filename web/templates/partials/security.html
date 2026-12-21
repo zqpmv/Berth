@@ -1,0 +1,19 @@
+{{define "token-table"}}
+<div class="table-wrap">
+<table class="table">
+  <thead><tr><th>{{.P.T "tk.name"}}</th>{{if .Owner}}<th>{{.P.T "us.user"}}</th>{{end}}<th>{{.P.T "us.role"}}</th><th class="hide-sm">{{.P.T "tk.prefix"}}</th><th class="hide-sm">{{.P.T "tk.used"}}</th><th class="hide-sm">{{.P.T "tk.expires"}}</th><th></th></tr></thead>
+  <tbody>
+  {{range .Tokens}}
+    <tr>
+      <td>{{.Name}}</td>{{if $.Owner}}<td>{{.Username}}</td>{{end}}
+      <td><span class="pill pill-gray">{{.Role}}</span></td>
+      <td class="hide-sm mono small">{{.Prefix}}…</td>
+      <td class="hide-sm small muted">{{tptr .LastUsedAt}}</td>
+      <td class="hide-sm small muted">{{tptr .ExpiresAt}}</td>
+      <td><form method="post" action="{{if $.Owner}}/users/tokens/{{.ID}}/revoke{{else}}/account/tokens/{{.ID}}/revoke{{end}}" class="inline" data-confirm="{{$.P.T "tk.revoke_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.P.CSRF}}"><button class="btn btn-sm btn-danger">{{$.P.T "tk.revoke"}}</button></form></td>
+    </tr>
+  {{else}}<tr><td colspan="7" class="muted">{{.P.T "tk.none"}}</td></tr>{{end}}
+  </tbody>
+</table>
+</div>
+{{end}}

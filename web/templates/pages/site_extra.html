@@ -1,0 +1,58 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "st.advanced"}}{{end}}
+{{define "content"}}{{$d := .Data}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+<form method="post" action="/sites/{{$d.Site.ID}}/extra" class="form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <section class="card">
+    <h2>{{$.T "ad.fragment"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives"}}</h2>
+    <p class="hint">{{$.T "ad.fragment_hint"}}</p>
+    <textarea name="extra" rows="12" data-editor="caddyfile" class="mono code-input" spellcheck="false" data-tab-indent aria-label="{{$.T "ad.fragment"}}" placeholder="header /api/* Cache-Control no-store&#10;templates /docs/*">{{$d.Site.Opts.Extra}}</textarea>
+    <details><summary>{{$.T "ad.rules_policy"}}</summary><ul class="hint">
+      <li>{{$.T "ad.p1"}}</li><li>{{$.T "ad.p2"}}</li><li>{{$.T "ad.p3"}}</li><li>{{$.T "ad.p4"}}</li>
+    </ul></details>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "ad.snippets"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/concepts#snippets"}}</h2>
+    <label>{{$.T "ad.snippets_use"}}<textarea name="snippets" rows="3" class="mono" spellcheck="false" placeholder="security-headers&#10;cache 1h">{{$d.SnippetsText}}</textarea>
+      <small class="hint">{{$.T "ad.snippets_hint"}}</small></label>
+    {{with $d.Snippets}}<p class="hint">{{$.T "ad.available"}}: {{range $i, $s := .}}{{if $i}}, {{end}}<code>{{$s.ID}}</code>{{if eq $s.Kind "route"}} (invoke){{end}}{{end}} · <a href="/snippets">{{$.T "nav.snippets"}} →</a></p>
+    {{else}}<p class="hint">{{$.T "ad.no_snippets"}} <a href="/snippets/new">{{$.T "sn.add"}} →</a></p>{{end}}
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "ad.errors"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/handle_errors"}}</h2>
+    {{range $i, $e := $d.ErrorPages}}
+    <div class="sub-card">
+      <label>{{$.T "ad.codes"}}<input name="ep_codes_{{$i}}" value="{{$e.Codes}}" placeholder="404 / 502 503 504 / 5xx" class="mono"></label>
+      <label>HTML<textarea name="ep_html_{{$i}}" rows="4" class="mono" spellcheck="false" placeholder="<h1>{err.status_code}</h1>">{{$e.HTML}}</textarea></label>
+    </div>
+    {{end}}
+    <p class="hint">{{$.T "ad.errors_hint"}}</p>
+  </section>
+
+  {{if $.Can "editor"}}<div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "ad.check_save"}}</button></div>{{end}}
+</form>
+
+{{if $d.FragmentText}}
+<details class="card caddyfile">
+  <summary>{{$.T "ad.full_fragment"}}</summary>
+  <div class="copyline right"><button type="button" class="btn btn-sm" data-copy-target="#frag">{{template "icon" "copy"}} {{$.T "common.copy"}}</button></div>
+  <pre class="code" id="frag">{{$d.FragmentText}}</pre>
+</details>
+{{end}}
+{{if $d.CompiledJSON}}
+<details class="card caddyfile">
+  <summary>{{$.T "ad.compiled"}}</summary>
+  <pre class="code">{{$d.CompiledJSON}}</pre>
+</details>
+{{end}}
+{{if $d.SiteCaddyfile}}
+<details class="card caddyfile">
+  <summary>{{$.T "st.as_caddyfile"}}</summary>
+  <pre class="code">{{$d.SiteCaddyfile}}</pre>
+</details>
+{{end}}
+</div>
+{{end}}

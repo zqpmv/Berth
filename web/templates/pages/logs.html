@@ -1,0 +1,68 @@
+{{define "title"}}{{.T "lg.title"}}{{end}}
+{{define "rows"}}{{$d := .Data}}{{if eq $d.Q.Src "caddy"}}{{range $d.Rows}}<tr>
+  <td class="mono small nowrap" title="{{daytime .TS}}">{{hhmmss .TS}}</td>
+  <td><span class="pill {{levelClass .Level}}">{{.Level}}</span></td>
+  <td class="mono small">{{.Logger}}</td>
+  <td class="small wrap">{{if .Raw}}<span class="mono">{{.Raw}}</span>{{else}}{{.Msg}}{{if .Identifier}} · <b class="mono">{{.Identifier}}</b>{{end}}{{if .Error}}<div class="mono small err-text">{{.Error}}</div>{{end}}{{end}}</td>
+</tr>{{end}}{{else}}{{template "access-rows" dict "P" . "Rows" $d.Rows "Site" true}}{{end}}{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$q := $d.Q}}
+<div class="page">
+  <div class="page-head"><div><h1>{{$.T "lg.title"}}</h1><p class="muted">{{$.T "lg.sub"}}</p></div></div>
+  <nav class="subnav" aria-label="{{$.T "lg.title"}}">
+    <a href="/logs?src=access" {{if eq $q.Src "access"}}aria-current="page"{{end}}>{{$.T "lg.tab_access"}}</a>
+    <a href="/logs?src=caddy&level=warn" {{if eq $q.Src "caddy"}}aria-current="page"{{end}}>{{$.T "lg.tab_caddy"}}</a>
+    <a href="/logs?src=certs" {{if eq $q.Src "certs"}}aria-current="page"{{end}}>{{$.T "lg.tab_certs"}}</a>
+  </nav>
+  {{if not $d.LogDir}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "sv.no_log_dir"}}</div></div>{{end}}
+  {{range $d.ReadErrs}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{.}}</div></div>{{end}}
+
+  {{if eq $q.Src "access"}}
+  {{if $d.NoneOn}}<div class="alert alert-info">{{template "icon" "info"}}<div>{{$.T "lg.none_on"}}</div></div>{{end}}
+  <form class="toolbar wrap" method="get" action="/logs">
+    <input type="hidden" name="src" value="access">
+    <label class="inline">{{$.T "lg.site"}}<select name="site"><option value="">{{$.T "lg.all_sites"}}</option>{{range $d.Sites}}<option value="{{.ID}}" {{if eq .ID $q.Site}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+    <label class="inline">{{$.T "lg.status"}}<select name="status"><option value="">{{$.T "lg.any"}}</option>{{range list "2xx" "3xx" "4xx" "5xx" "err"}}<option {{if eq . $q.Status}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <label class="inline">IP<input name="ip" value="{{$q.IP}}" placeholder="192.168.1. / 10.0.0.0/8" class="mono" size="16"></label>
+    <label class="inline">{{$.T "lg.search"}}<input name="q" value="{{$q.Q}}" placeholder="/api" size="14"></label>
+    <button class="btn btn-sm">{{template "icon" "search"}} {{$.T "lg.apply"}}</button>
+  </form>
+  {{else if eq $q.Src "caddy"}}
+  <form class="toolbar wrap" method="get" action="/logs">
+    <input type="hidden" name="src" value="caddy">
+    <label class="inline">{{$.T "lg.level"}}<select name="level">{{range list "" "info" "warn" "error"}}<option value="{{.}}" {{if eq . $q.Level}}selected{{end}}>{{if .}}≥ {{.}}{{else}}{{$.T "lg.any"}}{{end}}</option>{{end}}</select></label>
+    <label class="inline">{{$.T "lg.search"}}<input name="q" value="{{$q.Q}}" size="18"></label>
+    <button class="btn btn-sm">{{template "icon" "search"}} {{$.T "lg.apply"}}</button>
+  </form>
+  {{end}}
+
+  {{if eq $q.Src "certs"}}
+  <section class="card">
+    <h2>{{$.T "lg.cert_events"}}</h2>
+    {{if $d.Events}}<div class="table-wrap"><table class="table">
+      <thead><tr><th>{{$.T "lg.time"}}</th><th>{{$.T "lg.event"}}</th><th>{{$.T "lg.domain"}}</th><th>{{$.T "lg.issuer"}}</th></tr></thead>
+      <tbody>{{range $d.Events}}<tr>
+        <td class="mono small nowrap">{{daytime .TS}}</td>
+        <td><span class="pill {{if eq .Kind "failed"}}pill-red{{else}}pill-green{{end}}">{{$.T (printf "lg.ev_%s" .Kind)}}</span></td>
+        <td class="mono">{{.Identifier}}</td>
+        <td class="small">{{.Issuer}}{{if .Error}}<div class="mono small err-text">{{.Error}}</div>{{end}}</td>
+      </tr>{{end}}</tbody></table></div>
+    {{else}}<p class="muted">{{$.T "lg.no_events"}}</p>{{end}}
+    <p class="hint">{{$.T "lg.events_hint"}}</p>
+  </section>
+  {{else}}
+  <section class="card flush">
+    <div class="card-head pad">
+      <span class="muted small">{{if $q.Live}}<span class="dot dot-ok pulse"></span> {{$.T "lg.live"}}{{else}}{{$.T "lg.paused"}}{{end}} · {{len $d.Rows}} {{$.T "lg.shown"}}</span>
+      <a class="btn btn-sm" href="/logs?{{$q.Encode}}{{if $q.Live}}&live=0{{end}}">{{if $q.Live}}{{$.T "lg.pause"}}{{else}}{{$.T "lg.resume"}}{{end}}</a>
+    </div>
+    <div class="table-wrap"><table class="table logs">
+      {{if eq $q.Src "caddy"}}<thead><tr><th>{{$.T "lg.time"}}</th><th>{{$.T "lg.level"}}</th><th>logger</th><th>{{$.T "lg.message"}}</th></tr></thead>
+      {{else}}<thead><tr><th>{{$.T "lg.time"}}</th><th>{{$.T "lg.site"}}</th><th>{{$.T "lg.status"}}</th><th>{{$.T "lg.request"}}</th><th class="hide-sm">IP</th><th class="hide-sm num">{{$.T "lg.ms"}}</th></tr></thead>{{end}}
+      <tbody id="log-rows" {{if and $q.Live $d.LogDir}}hx-ext="sse" sse-connect="/logs/stream?{{$q.Encode}}" sse-swap="rows" hx-swap="afterbegin"{{end}}>{{template "rows" $}}</tbody>
+    </table></div>
+    {{if not $d.Rows}}<p class="muted pad">{{$.T "lg.empty"}}</p>{{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

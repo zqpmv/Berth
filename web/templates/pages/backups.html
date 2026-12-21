@@ -1,0 +1,80 @@
+{{define "title"}}{{.T "bk.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "bk.title"}}</h1><p class="muted">{{$.T "bk.lead"}}</p></div></div>
+  {{template "flash" .Flash}}
+  {{template "alert" .}}
+
+  <section class="card" id="create">
+    <h2>{{$.T "bk.create"}}</h2>
+    <p class="small muted">{{$.T "bk.create_lead"}}</p>
+    <form method="post" action="/backups" class="form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input type="text" name="username" value="berth-backup" autocomplete="username" hidden>
+      <label>{{$.T "bk.password"}}<input type="password" name="password" autocomplete="new-password" minlength="12" required><small class="hint">{{$.T "bk.password_hint"}}</small></label>
+      <div class="form-actions">
+        {{if .Dir}}<button class="btn" name="download" value="0">{{$.T "bk.save_dir"}}</button>{{end}}
+        <span class="spacer"></span>
+        <button class="btn btn-primary" name="download" value="1">{{template "icon" "download"}} {{$.T "bk.download"}}</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="files">
+    <h2>{{$.T "bk.files"}}</h2>
+    {{if .Dir}}<p class="small muted">{{$.T "bk.dir"}} <code>{{.Dir}}</code></p>{{else}}<p class="muted">{{$.T "bk.no_dir"}}</p>{{end}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{$.T "bk.file"}}</th><th class="hide-sm">{{$.T "bk.size"}}</th><th class="hide-sm">{{$.T "bk.when"}}</th><th></th></tr></thead>
+      <tbody>
+      {{range .Files}}
+        <tr>
+          <td class="mono small">{{.Name}}</td>
+          <td class="hide-sm small">{{bytes .Size}}</td>
+          <td class="hide-sm small muted">{{time .Created}}</td>
+          <td class="row-actions">
+            <a class="btn btn-sm" href="/backups/file/{{.Name}}">{{template "icon" "download"}}<span class="sr-only">{{$.T "bk.download"}}</span></a>
+            <form method="post" action="/backups/file/{{.Name}}/delete" class="inline" data-confirm="{{$.T "bk.delete_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-danger">{{$.T "common.delete"}}</button></form>
+          </td>
+        </tr>
+      {{else}}<tr><td colspan="4" class="muted">{{$.T "bk.none"}}</td></tr>{{end}}
+      </tbody>
+    </table>
+    </div>
+  </section>
+
+  <section class="card" id="schedule">
+    <h2>{{$.T "bk.schedule"}}</h2>
+    <form method="post" action="/backups/schedule" class="form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input type="text" name="username" value="berth-backup" autocomplete="username" hidden>
+      <label class="check"><input type="checkbox" name="enabled" {{if .Cfg.Enabled}}checked{{end}} {{if not .Dir}}disabled{{end}}><span>{{$.T "bk.auto"}}</span></label>
+      <div class="field-row">
+        <label>{{$.T "bk.every"}}<input type="number" name="interval_hours" min="1" max="744" value="{{.Cfg.IntervalHours}}"></label>
+        <label>{{$.T "bk.keep"}}<input type="number" name="keep" min="1" max="1000" value="{{.Cfg.Keep}}"></label>
+      </div>
+      <label>{{$.T "bk.auto_password"}}<input type="password" name="password" autocomplete="new-password" minlength="12" placeholder="{{if .HasPW}}{{$.T "bk.pw_kept"}}{{end}}"><small class="hint">{{$.T "bk.auto_password_hint"}}</small></label>
+      {{if not .LastRun.IsZero}}<p class="small {{if .LastErr}}text-bad{{else}}muted{{end}}">{{$.T "bk.last_run" (time .LastRun)}}{{if .LastErr}}: {{.LastErr}}{{end}}</p>{{end}}
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card" id="restore">
+    <h2>{{$.T "bk.restore"}}</h2>
+    <div class="alert alert-warn" role="note">{{template "icon" "warn"}}<div>{{$.T "bk.restore_warn"}}</div></div>
+    <form method="post" action="/backups/restore" class="form" enctype="multipart/form-data">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input type="text" name="username" value="berth-backup" autocomplete="username" hidden>
+      <div class="field-row">
+        <label class="grow">{{$.T "bk.upload"}}<input type="file" name="file" accept=".berthbak"></label>
+        {{if .Files}}<label class="grow">{{$.T "bk.or_file"}}<select name="name"><option value="">—</option>{{range .Files}}<option value="{{.Name}}">{{.Name}}</option>{{end}}</select></label>{{end}}
+      </div>
+      <label>{{$.T "bk.password"}}<input type="password" name="password" autocomplete="current-password" required></label>
+      <label>{{$.T "bk.confirm"}}<input name="confirm" placeholder="RESTORE" autocomplete="off" required pattern="RESTORE"></label>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-danger">{{$.T "bk.restore_btn"}}</button></div>
+    </form>
+  </section>
+</div>
+{{end}}
+{{end}}

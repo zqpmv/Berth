@@ -1,0 +1,43 @@
+{{define "title"}}{{.T "is.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{$.T "is.title"}}</h1><p class="muted">{{$.T "is.lead"}}</p></div>
+    {{if $.Can "admin"}}<div class="actions"><a class="btn btn-primary" href="/issuers/new">{{template "icon" "plus"}} {{$.T "is.add"}}</a></div>{{end}}
+  </div>
+  {{template "flash" .Flash}}
+  {{if $.Can "admin"}}
+  <div class="preset-row">
+    <span class="label">{{$.T "is.presets"}}</span>
+    <a class="btn btn-sm" href="/issuers/new?preset=stepca">step-ca</a>
+    <a class="btn btn-sm" href="/issuers/new?preset=caddy">Caddy acme_server</a>
+    {{if not .Offline}}
+    <a class="btn btn-sm" href="/issuers/new?preset=le">Let's Encrypt</a>
+    <a class="btn btn-sm" href="/issuers/new?preset=le-staging">LE staging</a>
+    <a class="btn btn-sm" href="/issuers/new?preset=zerossl">ZeroSSL</a>
+    {{end}}
+  </div>
+  {{end}}
+  {{if not .Rows}}<div class="empty">{{template "icon" "shield"}}<p>{{$.T "is.empty"}}</p></div>{{else}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{$.T "st.name"}}</th><th>Directory</th><th class="hide-sm">{{$.T "is.challenge"}}</th><th class="hide-sm">{{$.T "common.used_by"}}</th><th class="right"><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr>
+        <td><b>{{.I.Name}}</b><div class="cell-sub"><code>{{.I.ID}}</code> · {{if .I.Public}}<span class="pill pill-green">{{$.T "is.public"}}</span>{{else}}<span class="pill pill-blue">{{$.T "is.local"}}</span>{{end}}{{if and .I.Public $.Data.Offline}} <span class="pill pill-amber">{{$.T "tls.offline_blocked"}}</span>{{end}}</div></td>
+        <td class="mono small break">{{.I.Directory}}{{if .I.RootCert}}<div class="cell-sub">{{template "icon" "lock"}} trusted_roots</div>{{end}}</td>
+        <td class="hide-sm">{{if .I.Challenge}}{{.I.Challenge}}{{else}}http-01 / tls-alpn-01{{end}}{{if .I.DNSProvider}} · {{.I.DNSProvider}}{{end}}{{if .I.EABKeyID}}<div class="cell-sub">EAB</div>{{end}}</td>
+        <td class="hide-sm small">{{if .UsedBy}}{{join .UsedBy ", "}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="right nowrap">{{if $.Can "admin"}}<a class="btn btn-sm" href="/issuers/{{.I.ID}}">{{$.T "common.edit"}}</a>{{end}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  <p class="hint">{{$.T "is.chain_hint"}}</p>
+</div>
+{{end}}
+{{end}}

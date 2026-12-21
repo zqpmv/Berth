@@ -1,0 +1,187 @@
+{
+  "admin": {
+    "config": {
+      "persist": true
+    },
+    "listen": "unix//run/caddy/admin.sock|0660"
+  },
+  "apps": {
+    "http": {
+      "http_port": 80,
+      "https_port": 443,
+      "servers": {
+        "https": {
+          "@id": "server-https",
+          "listen": [
+            ":443"
+          ],
+          "routes": [
+            {
+              "@id": "route-grafana",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "grafana:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "grafana.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "@id": "route-acme-server",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "body": "Forbidden: LAN only",
+                          "handler": "static_response",
+                          "status_code": 403
+                        }
+                      ],
+                      "match": [
+                        {
+                          "not": [
+                            {
+                              "remote_ip": {
+                                "ranges": [
+                                  "192.168.0.0/16",
+                                  "172.16.0.0/12",
+                                  "10.0.0.0/8",
+                                  "127.0.0.1/8",
+                                  "fd00::/8",
+                                  "::1"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "terminal": true
+                    },
+                    {
+                      "handle": [
+                        {
+                          "ca": "corp",
+                          "challenges": [
+                            "http-01",
+                            "tls-alpn-01"
+                          ],
+                          "handler": "acme_server",
+                          "lifetime": "24h",
+                          "policy": {
+                            "allow": {
+                              "domains": [
+                                "*.home.lan"
+                              ],
+                              "ip_ranges": [
+                                "192.168.0.0/16"
+                              ]
+                            },
+                            "allow_wildcard_names": true,
+                            "deny": {
+                              "domains": [
+                                "bank.home.lan"
+                              ]
+                            }
+                          },
+                          "resolvers": [
+                            "192.168.1.1"
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "acme.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        }
+      }
+    },
+    "pki": {
+      "certificate_authorities": {
+        "corp": {
+          "install_trust": false,
+          "intermediate": {
+            "certificate": "/var/lib/caddy-panel/files/corp-int.pem",
+            "private_key": "/var/lib/caddy-panel/files/corp-int-key.pem"
+          },
+          "intermediate_common_name": "Corp Intermediate",
+          "intermediate_lifetime": "30d",
+          "maintenance_interval": "10m",
+          "name": "Corp CA",
+          "renewal_window_ratio": 0.3,
+          "root": {
+            "certificate": "/var/lib/caddy-panel/files/corp-root.pem",
+            "private_key": "/var/lib/caddy-panel/files/corp-root-key.pem"
+          },
+          "root_common_name": "Corp Root"
+        },
+        "local": {
+          "install_trust": false,
+          "name": "Berth Local CA"
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "policies": [
+          {
+            "@id": "policy-internal-corp",
+            "issuers": [
+              {
+                "ca": "corp",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "acme.home.lan"
+            ]
+          },
+          {
+            "@id": "policy-internal-local",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "grafana.home.lan"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{.Lang}}" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="csp-nonce" content="{{.Nonce}}">
+<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"selfRequestsOnly":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+<title>{{template "title" .}} · Berth</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/theme.js"></script>
+<script defer src="/static/vendor/htmx.min.js"></script>
+<script defer src="/static/vendor/htmx-sse.min.js"></script>
+<script defer src="/static/app.js"></script>
+<script defer src="/static/vendor/berth-editor.js"></script>
+<script defer src="/static/vendor/alpine-csp.min.js"></script>
+</head>
+{{if .User}}
+<body class="app" hx-headers='{"X-CSRF-Token":"{{.CSRF}}"}'>
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/">{{template "logo"}}<span>Berth</span></a>
+    <nav aria-label="Main">
+      {{template "navlink" dict "P" . "Href" "/" "Key" "overview" "Icon" "home" "Label" (.T "nav.overview")}}
+      <div class="nav-group">{{.T "nav.publish"}}</div>
+      {{template "navlink" dict "P" . "Href" "/containers" "Key" "containers" "Icon" "box" "Label" (.T "nav.containers")}}
+      {{template "navlink" dict "P" . "Href" "/sites" "Key" "sites" "Icon" "globe" "Label" (.T "nav.sites")}}
+      {{template "navlink" dict "P" . "Href" "/snippets" "Key" "snippets" "Icon" "copy" "Label" (.T "nav.snippets")}}
+      {{if .Can "admin"}}{{template "navlink" dict "P" . "Href" "/import" "Key" "import" "Icon" "upload" "Label" (.T "nav.import")}}{{end}}
+      <div class="nav-group">{{.T "nav.certs"}}</div>
+      {{template "navlink" dict "P" . "Href" "/pki" "Key" "pki" "Icon" "shield" "Label" (.T "nav.ca")}}
+      {{template "navlink" dict "P" . "Href" "/issuers" "Key" "issuers" "Icon" "link" "Label" (.T "nav.issuers")}}
+      {{template "navlink" dict "P" . "Href" "/certs" "Key" "certs" "Icon" "lock" "Label" (.T "nav.certs_inv")}}
+      <div class="nav-group">{{.T "nav.system"}}</div>
+      {{if .Can "admin"}}{{template "navlink" dict "P" . "Href" "/server" "Key" "server" "Icon" "server" "Label" (.T "nav.server")}}{{end}}
+      {{template "navlink" dict "P" . "Href" "/logs" "Key" "logs" "Icon" "file" "Label" (.T "nav.logs")}}
+      {{template "navlink" dict "P" . "Href" "/metrics" "Key" "metrics" "Icon" "activity" "Label" (.T "nav.metrics")}}
+      {{template "navlink" dict "P" . "Href" "/history" "Key" "history" "Icon" "clock" "Label" (.T "nav.history")}}
+      {{template "navlink" dict "P" . "Href" "/modules" "Key" "modules" "Icon" "box" "Label" (.T "nav.modules")}}
+      {{if .Can "admin"}}
+      {{template "navlink" dict "P" . "Href" "/users" "Key" "users" "Icon" "users" "Label" (.T "nav.users")}}
+      {{template "navlink" dict "P" . "Href" "/backups" "Key" "backups" "Icon" "archive" "Label" (.T "nav.backups")}}
+      {{template "navlink" dict "P" . "Href" "/audit" "Key" "audit" "Icon" "list" "Label" (.T "nav.audit")}}
+      {{template "navlink" dict "P" . "Href" "/settings" "Key" "settings" "Icon" "gear" "Label" (.T "nav.settings")}}
+      {{end}}
+    </nav>
+    <div class="sidebar-foot">
+      <a class="user-chip{{if eq .Nav "account"}} active{{end}}" href="/account" title="{{.T "nav.account"}}"><span class="avatar" aria-hidden="true">{{printf "%.1s" .User.Username}}</span><span><b>{{.User.Username}}</b><small>{{.T (printf "role.%s" .User.Role)}}</small></span></a>
+      <div class="foot-row">
+        <button type="button" class="icon-btn" data-theme-toggle title="{{.T "nav.theme"}}" aria-label="{{.T "nav.theme"}}">{{template "icon" "theme"}}</button>
+        <a class="icon-btn lang" href="/lang/{{if eq .Lang "ru"}}en{{else}}ru{{end}}" title="Language">{{if eq .Lang "ru"}}EN{{else}}RU{{end}}</a>
+        <form method="post" action="/logout"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="icon-btn" title="{{.T "nav.logout"}}" aria-label="{{.T "nav.logout"}}">{{template "icon" "logout"}}</button></form>
+      </div>
+      <form method="post" action="/logout-all" class="logout-all"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="link-btn">{{.T "nav.logout_all"}}</button></form>
+    </div>
+  </aside>
+  <div class="main-wrap">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" data-menu-toggle aria-controls="sidebar" aria-label="Menu">{{template "icon" "menu"}}</button>
+      <div class="crumbs">{{template "title" .}}</div>
+    </header>
+    <main id="main" tabindex="-1">
+      {{template "content" .}}
+    </main>
+  </div>
+</div>
+<div id="drawer" aria-live="polite"></div>
+<div id="toasts" aria-live="polite"></div>
+</body>
+{{else}}
+<body class="auth">
+<main id="main" class="auth-main">
+  <div class="auth-card">
+    <div class="auth-brand">{{template "logo"}}<span>Berth</span></div>
+    {{template "content" .}}
+  </div>
+  <div class="auth-foot">
+    <a href="/lang/{{if eq .Lang "ru"}}en{{else}}ru{{end}}">{{if eq .Lang "ru"}}English{{else}}Русский{{end}}</a>
+    <button type="button" class="link-btn" data-theme-toggle>{{.T "nav.theme"}}</button>
+  </div>
+</main>
+</body>
+{{end}}
+</html>{{end}}
+
+{{define "navlink"}}<a href="{{.Href}}" class="nav-link{{if eq .P.Nav .Key}} active{{end}}"{{if eq .P.Nav .Key}} aria-current="page"{{end}}>{{template "icon" .Icon}}<span>{{.Label}}</span></a>{{end}}

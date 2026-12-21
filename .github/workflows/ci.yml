@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CADDY_VERSION: v2.11.9
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Cache Caddy binaries
+        id: caddy-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/caddy-bin
+          key: caddy-${{ env.CADDY_VERSION }}-cloudflare-${{ runner.os }}
+      - name: Build Caddy (plain and with dns.providers.cloudflare)
+        if: steps.caddy-cache.outputs.cache-hit != 'true'
+        run: |
+          go install github.com/caddyserver/xcaddy/cmd/xcaddy@latest
+          mkdir -p ~/caddy-bin
+          xcaddy build "$CADDY_VERSION" --output ~/caddy-bin/caddy
+          xcaddy build "$CADDY_VERSION" --with github.com/caddy-dns/cloudflare --output ~/caddy-bin/caddy-dns
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal; exit 1)
+      - name: go vet
+        run: go vet ./... && go vet -tags browser ./...
+      - name: Tests (unit, golden, Caddy and MariaDB integration, e2e)
+        env:
+          PANEL_TEST_DSN: root:root@tcp(127.0.0.1:3306)/
+          CADDY_BIN: /home/runner/caddy-bin/caddy
+          CADDY_DNS_BIN: /home/runner/caddy-bin/caddy-dns
+        run: go test -count=1 -race -timeout 20m ./...
+
+  editor:
+    # The CodeMirror bundle is committed; make sure it matches its source.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci && npm run build
+        working-directory: web/editor
+      - run: git diff --exit-code web/static/vendor/berth-editor.js
+
+  offline:
+    # Whole stack on an internal: true network with step-ca and whoami.
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: test/offline/run.sh
+
+  images:
+    needs: [lint, test, offline]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: panel
+            context: .
+          - name: caddy
+            context: deploy/caddy
+    steps:
+      - uses: actions/checkout@v6
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/berth-${{ matrix.name }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=semver,pattern={{version}}
+            type=sha
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ github.ref_name }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}

@@ -1,0 +1,98 @@
+{{define "title"}}{{.T "ov.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{$.T "ov.title"}}</h1></div>
+    <div class="actions"><a class="btn btn-primary" href="/containers">{{template "icon" "plus"}} {{$.T "ct.publish"}}</a></div>
+  </div>
+
+  <div class="cards">
+    <section class="card stat">
+      <div class="stat-label">{{$.T "ov.caddy"}}</div>
+      <div class="stat-value">
+        {{if .Status.Reachable}}<span class="dot dot-ok"></span>{{$.T "ov.reachable"}}{{else}}<span class="dot dot-bad"></span>{{$.T "ov.unreachable"}}{{end}}
+      </div>
+      <div class="stat-sub">
+        {{if .Status.Reachable}}{{if .Status.InSync}}<span class="pill pill-green">{{$.T "ov.insync"}}</span>{{else}}<span class="pill pill-amber">{{$.T "ov.outofsync"}}</span>{{end}}{{end}}
+        {{if .Status.Version}}<span class="pill pill-gray">{{.Status.Version}}</span>{{end}}
+      </div>
+    </section>
+    <section class="card stat">
+      <div class="stat-label">{{$.T "ov.sites"}}</div>
+      <div class="stat-value">{{.SitesOn}}<small> / {{.Sites}}</small></div>
+      <div class="stat-sub"><a href="/sites">{{$.T "nav.sites"}} →</a></div>
+    </section>
+    <section class="card stat">
+      <div class="stat-label">{{$.T "ov.containers"}}</div>
+      <div class="stat-value">{{.Containers}}</div>
+      <div class="stat-sub">{{if .Unpublished}}<a href="/containers?f=unpub">{{.Unpublished}} {{$.T "ov.unpublished"}} →</a>{{else}}&nbsp;{{end}}</div>
+    </section>
+    <section class="card stat">
+      <div class="stat-label">{{$.T "ov.mode"}}</div>
+      <div class="stat-value">{{if .Settings.Offline}}{{$.T "ov.offline"}}{{else}}{{$.T "ov.online"}}{{end}}</div>
+      <div class="stat-sub">{{template "tls-pill" .Settings.DefaultTLS}}</div>
+    </section>
+  </div>
+
+  {{if .Status.LastError}}<div class="alert alert-error">{{template "icon" "warn"}}<div><b>{{$.T "ov.last_error"}}:</b> {{.Status.LastError}}</div></div>{{end}}
+  {{if .DockerErr}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "ct.discovery_error" .DockerErr}}</div></div>{{end}}
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>{{$.T "ov.backends_down"}}</h2>
+      {{if .Down}}<ul class="plain">{{range .Down}}<li><span class="dot dot-bad"></span>{{.}}</li>{{end}}</ul>
+      {{else}}<p class="muted">{{template "icon" "check"}} {{$.T "ov.no_errors"}}</p>{{end}}
+      {{if .Expiring}}<h3>{{$.T "nav.certs"}}</h3><ul class="plain">{{range .Expiring}}<li><span class="dot dot-warn"></span>{{.}}</li>{{end}}</ul>{{end}}
+      {{if .CustomSoon}}<h3>{{$.T "ov.custom_expiring"}}</h3><ul class="plain">{{range .CustomSoon}}<li><span class="dot dot-warn"></span><a href="/certs#uploaded">{{.Name}}</a> — {{date .NotAfter}}</li>{{end}}</ul>{{end}}
+      <dl class="kv compact">
+        <dt>{{$.T "ov.last_apply"}}</dt><dd>{{time .Status.LastApply}}</dd>
+        {{if not .Status.UpSince.IsZero}}<dt>{{$.T "ov.since"}}</dt><dd>{{time .Status.UpSince}}</dd>{{end}}
+      </dl>
+    </section>
+    <section class="card">
+      <h2>{{$.T "ov.recent"}}</h2>
+      {{if .Recent}}
+      <ul class="timeline">{{range .Recent}}
+        <li><span class="t-time">{{ago .TS}}</span><span class="t-what"><b>{{.Username}}</b> · {{.Action}}{{if .Target}} · {{.Target}}{{end}}</span>
+        {{if .VersionID}}<a class="t-link" href="/history/{{.VersionID}}">#{{.VersionID}}</a>{{end}}</li>
+      {{end}}</ul>
+      {{else}}<p class="muted">—</p>{{end}}
+    </section>
+  </div>
+
+  <div class="grid-2">
+    <section class="card">
+      <div class="card-head"><h2>{{$.T "ov.traffic"}}</h2><a class="btn btn-sm btn-ghost" href="/metrics">{{$.T "nav.metrics"}} →</a></div>
+      {{with .Obs.Snap}}
+      <dl class="kv compact">
+        <dt>{{$.T "mt.rate"}}</dt><dd>{{num .Rate}} {{$.T "mt.rps"}}</dd>
+        <dt>{{$.T "mt.total"}}</dt><dd>{{num .Total}}</dd>
+      </dl>
+      {{range .Upstreams}}{{if not .Healthy}}<p><span class="dot dot-bad"></span><span class="mono">{{.Addr}}</span> — {{$.T "mt.unhealthy"}}</p>{{end}}{{end}}
+      {{else}}<p class="muted">{{$.T "mt.off"}}</p>{{end}}
+      <h3>{{$.T "ov.cert_events"}}</h3>
+      {{if .Obs.Events}}<ul class="plain">{{range .Obs.Events}}<li><span class="pill {{if eq .Kind "failed"}}pill-red{{else}}pill-green{{end}}">{{$.T (printf "lg.ev_%s" .Kind)}}</span> <span class="mono">{{.Identifier}}</span> <span class="muted small">{{ago .TS}}</span></li>{{end}}</ul>
+      {{else}}<p class="muted">—</p>{{end}}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>{{$.T "ov.caddy_errors"}}</h2><a class="btn btn-sm btn-ghost" href="/logs?src=caddy&level=warn">{{$.T "nav.logs"}} →</a></div>
+      {{if not .Obs.LogDir}}<p class="muted">{{$.T "sv.no_log_dir"}}</p>
+      {{else if .Obs.Errors}}<ul class="timeline">{{range .Obs.Errors}}<li><span class="t-time">{{ago .TS}}</span><span class="t-what"><span class="mono small">{{.Logger}}</span> · {{.Msg}}{{if .Error}}<div class="mono small err-text">{{trunc .Error 160}}</div>{{end}}</span></li>{{end}}</ul>
+      {{else}}<p class="muted">{{template "icon" "check"}} {{$.T "ov.no_errors"}}</p>{{end}}
+    </section>
+  </div>
+
+  {{if eq .Sites 0}}
+  <section class="card quickstart">
+    <h2>{{$.T "ov.quickstart"}}</h2>
+    <ol>
+      <li>{{$.T "ov.quick1" $.Network}}</li>
+      <li>{{$.T "ov.quick2"}}</li>
+      <li>{{$.T "ov.quick3"}}</li>
+    </ol>
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

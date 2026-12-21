@@ -1,0 +1,27 @@
+{{define "title"}}API{{end}}
+{{define "content"}}
+<div class="page">
+  <div class="page-head"><div><h1>Berth REST API</h1><p class="muted">{{.T "api.lead"}}</p></div>
+    <div class="actions"><a class="btn" href="/api/openapi.json">{{template "icon" "download"}} openapi.json</a></div></div>
+  <section class="card">
+    <h2>{{.T "api.auth"}}</h2>
+    <p>{{.T "api.auth_text"}}{{if .User}} <a href="/account#tokens">{{.T "api.to_tokens"}}</a>{{end}}</p>
+    <pre class="code small">curl -H "Authorization: Bearer berth_…" https://panel.home.lan/api/v1/sites
+
+curl -X POST -H "Authorization: Bearer berth_…" -H "Content-Type: application/json" \
+  -d '{"hosts":["wiki.home.lan"],"upstreams":[{"dial":"wiki:8080","scheme":"http"}],"lan_only":true}' \
+  https://panel.home.lan/api/v1/sites</pre>
+    <p class="small muted">{{.T "api.errors"}}</p>
+  </section>
+  <div class="table-wrap">
+  <table class="table api-table">
+    <thead><tr><th>{{.T "api.endpoint"}}</th><th>{{.T "us.role"}}</th><th>{{.T "api.what"}}</th></tr></thead>
+    <tbody>
+    {{range .Data.Routes}}
+      <tr><td><span class="method">{{.Method}}</span> <code>{{.Path}}</code></td><td><span class="pill pill-gray">{{.Role}}</span></td><td>{{.Summary}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+</div>
+{{end}}

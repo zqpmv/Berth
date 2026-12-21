@@ -1,0 +1,80 @@
+{
+  "admin": {
+    "config": {
+      "persist": true
+    },
+    "listen": "unix//run/caddy/admin.sock|0660"
+  },
+  "apps": {
+    "http": {
+      "http_port": 80,
+      "https_port": 443,
+      "servers": {
+        "https": {
+          "@id": "server-https",
+          "listen": [
+            ":443"
+          ],
+          "routes": [
+            {
+              "@id": "route-grafana",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "grafana:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "grafana.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        }
+      }
+    },
+    "pki": {
+      "certificate_authorities": {
+        "local": {
+          "install_trust": false,
+          "name": "Berth Local CA"
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "policies": [
+          {
+            "@id": "policy-internal-local",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "grafana.home.lan"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

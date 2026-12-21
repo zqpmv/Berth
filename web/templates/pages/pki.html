@@ -1,0 +1,145 @@
+{{define "title"}}{{.T "pki.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{$.T "pki.title"}}</h1><p class="muted">{{$.T "pki.lead"}}</p></div>
+    {{if $.Can "admin"}}<div class="actions"><a class="btn btn-primary" href="/pki/ca/new">{{template "icon" "plus"}} {{$.T "ca.new"}}</a></div>{{end}}
+  </div>
+  {{template "flash" .Flash}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+  <div class="alert alert-info">{{template "icon" "info"}}<div>{{$.T "pki.warn_short"}}</div></div>
+
+  <div class="ca-list">
+  {{range .CAs}}
+    <section class="card ca-card" id="ca-{{.CA.ID}}">
+      <div class="card-head">
+        <h2>{{.CA.Name}} <code class="small muted">{{.CA.ID}}</code></h2>
+        <div class="pills">
+          {{if eq .CA.ID "local"}}<span class="pill pill-gray">{{$.T "ca.default"}}</span>{{end}}
+          {{if .Imported}}<span class="pill pill-violet">{{$.T "ca.imported"}}</span>{{else}}<span class="pill pill-blue">{{$.T "ca.generated"}}</span>{{end}}
+        </div>
+        {{if $.Can "admin"}}<a class="btn btn-sm" href="/pki/ca/{{.CA.ID}}">{{$.T "common.edit"}}</a>{{end}}
+      </div>
+      {{if .Err}}<p class="hint warn-text">{{$.T "pki.unavailable" .Err}}</p>{{end}}
+      {{with .Root}}
+      <div class="grid-2 tight">
+        <dl class="kv">
+          <dt>{{$.T "pki.root_cn"}}</dt><dd>{{.CA.RootCommonName}}</dd>
+          <dt>{{$.T "pki.int_cn"}}</dt><dd>{{.CA.IntermediateCommonName}}</dd>
+          <dt>{{$.T "pki.valid"}}</dt><dd>{{date .NotAfter}}</dd>
+          <dt>{{$.T "pki.fp"}}</dt><dd><code class="fp">{{.Fingerprint}}</code> <button type="button" class="icon-btn" data-copy="{{.Fingerprint}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></dd>
+        </dl>
+        <div>
+          <div class="label">{{$.T "pki.download"}}</div>
+          <div class="dl-grid">
+            <a class="btn btn-sm btn-primary" href="/pki/ca/{{.CA.ID}}/root.crt">{{template "icon" "download"}} {{$.T "pki.pem"}}</a>
+            <a class="btn btn-sm" href="/pki/ca/{{.CA.ID}}/root.der">{{template "icon" "download"}} {{$.T "pki.der"}}</a>
+            <a class="btn btn-sm" href="/pki/ca/{{.CA.ID}}/root.mobileconfig">{{template "icon" "download"}} {{$.T "pki.mobileconfig"}}</a>
+          </div>
+        </div>
+      </div>
+      {{end}}
+      <p class="small muted">
+        {{if .CA.IntermediateLifetime}}intermediate_lifetime <code>{{.CA.IntermediateLifetime}}</code> · {{end}}
+        {{if .CA.MaintenanceInterval}}maintenance_interval <code>{{.CA.MaintenanceInterval}}</code> · {{end}}
+        {{if .CA.RenewalWindowRatio}}renewal_window_ratio <code>{{.CA.RenewalWindowRatio}}</code> · {{end}}
+        skip_install_trust <code>true</code>
+        {{if .UsedBy}} · {{$.T "common.used_by"}}: {{join .UsedBy ", "}}{{end}}
+      </p>
+    </section>
+  {{end}}
+  </div>
+
+  <section class="card">
+    <h2>{{$.T "pki.public"}}</h2>
+    {{if .PublicOn}}<div class="copyline"><a href="{{.PublicURL}}" target="_blank" rel="noopener">{{.PublicURL}}</a><button type="button" class="icon-btn" data-copy="{{.PublicURL}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></div>
+    {{else}}<p class="muted">{{$.T "pki.public_off"}}{{if $.Can "admin"}} <a href="/settings">{{$.T "nav.settings"}} →</a>{{end}}</p>{{end}}
+  </section>
+
+  <section class="card" id="acme">
+    <h2>{{$.T "as.title"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/acme_server"}}</h2>
+    <p class="muted">{{$.T "as.lead"}}</p>
+    {{if .ACME.Enabled}}
+    <div class="what">
+      <div class="what-title">{{template "icon" "check"}} {{$.T "as.directory"}}</div>
+      <div class="copyline"><code>{{.ACMEDir}}</code><button type="button" class="icon-btn" data-copy="{{.ACMEDir}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></div>
+      <p class="hint">{{$.T "as.root_hint"}} <a href="{{.ACMERoot}}">root.crt</a></p>
+    </div>
+    <details class="clients">
+      <summary>{{$.T "as.clients"}}</summary>
+      <div class="tabs" data-tabs>
+      <div class="tablist" role="tablist">
+        <button role="tab" type="button" data-tab="c-caddy">Caddy</button>
+        <button role="tab" type="button" data-tab="c-certbot">certbot</button>
+        <button role="tab" type="button" data-tab="c-acmesh">acme.sh</button>
+        <button role="tab" type="button" data-tab="c-traefik">Traefik</button>
+        <button role="tab" type="button" data-tab="c-proxmox">Proxmox</button>
+      </div>
+      <pre role="tabpanel" data-panel="c-caddy" class="code">{
+	acme_ca {{.ACMEDir}}
+	acme_ca_root /etc/ssl/certs/home-root.crt
+}</pre>
+      <pre role="tabpanel" data-panel="c-certbot" class="code" hidden>REQUESTS_CA_BUNDLE=/etc/ssl/certs/home-root.crt \
+certbot certonly --standalone --server {{.ACMEDir}} -d host.example.lan</pre>
+      <pre role="tabpanel" data-panel="c-acmesh" class="code" hidden>acme.sh --issue --standalone -d host.example.lan \
+  --server {{.ACMEDir}} \
+  --ca-bundle /etc/ssl/certs/home-root.crt</pre>
+      <pre role="tabpanel" data-panel="c-traefik" class="code" hidden># traefik.yml
+certificatesResolvers:
+  home:
+    acme:
+      caServer: {{.ACMEDir}}
+      email: admin@example.lan
+      storage: /acme.json
+      httpChallenge:
+        entryPoint: web
+# and in the container environment:
+# LEGO_CA_CERTIFICATES=/etc/ssl/certs/home-root.crt</pre>
+      <pre role="tabpanel" data-panel="c-proxmox" class="code" hidden># install the root into the system store first (update-ca-certificates)
+pvenode acme account register home admin@example.lan --directory {{.ACMEDir}}
+pvenode config set --acme account=home,domains=pve.example.lan
+pvenode acme cert order</pre>
+      </div>
+    </details>
+    {{end}}
+    {{if $.Can "admin"}}
+    <form method="post" action="/pki/acme-server" class="form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <label class="check"><input type="checkbox" name="enabled" {{if .ACME.Enabled}}checked{{end}}><span>{{$.T "as.enable"}}</span></label>
+      <div class="field-row">
+        <label class="grow">{{$.T "as.host"}}<input name="host" value="{{.ACME.Host}}" placeholder="acme.home.lan" spellcheck="false"></label>
+        <label>CA<select name="ca_id">{{range .CAs}}<option value="{{.CA.ID}}" {{if or (eq .CA.ID $.Data.ACME.CAID) (and (eq $.Data.ACME.CAID "") (eq .CA.ID "local"))}}selected{{end}}>{{.CA.Name}}</option>{{end}}</select></label>
+        <label>lifetime<input name="lifetime" value="{{.ACME.Lifetime}}" placeholder="12h" spellcheck="false"></label>
+      </div>
+      <fieldset class="sub"><legend>challenges</legend>
+        <div class="inline-checks">
+          <label class="check"><input type="checkbox" name="challenges" value="http-01" {{if index .Challenges "http-01"}}checked{{end}}><span>http-01</span></label>
+          <label class="check"><input type="checkbox" name="challenges" value="tls-alpn-01" {{if index .Challenges "tls-alpn-01"}}checked{{end}}><span>tls-alpn-01</span></label>
+          <label class="check"><input type="checkbox" name="challenges" value="dns-01" {{if index .Challenges "dns-01"}}checked{{end}}><span>dns-01</span></label>
+        </div>
+        <small class="hint">{{$.T "as.challenges_hint"}}</small>
+      </fieldset>
+      <label>resolvers<input name="resolvers" value="{{join .ACME.Resolvers " "}}" placeholder="192.168.1.1" spellcheck="false"><small class="hint">{{$.T "as.resolvers_hint"}}</small></label>
+      <div class="field-row">
+        <label class="grow">{{$.T "as.allow"}}<textarea name="allow_domains" rows="2" class="mono" placeholder="*.home.lan">{{join .ACME.AllowDomains "\n"}}</textarea></label>
+        <label class="grow">{{$.T "as.deny"}}<textarea name="deny_domains" rows="2" class="mono">{{join .ACME.DenyDomains "\n"}}</textarea></label>
+      </div>
+      <label>{{$.T "as.allow_ips"}}<input name="allow_ip_ranges" value="{{join .ACME.AllowIPRanges " "}}" placeholder="192.168.0.0/16" spellcheck="false"></label>
+      <label class="check"><input type="checkbox" name="allow_wildcard" {{if .ACME.AllowWildcard}}checked{{end}}><span>allow_wildcard_names</span></label>
+      <label class="check"><input type="checkbox" name="lan_only" {{if .ACME.LANOnly}}checked{{end}}><span>{{$.T "pub.lan_only"}}<small class="hint">{{$.T "as.lan_hint"}}</small></span></label>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.apply"}}</button></div>
+    </form>
+    {{end}}
+  </section>
+
+  {{with .Root}}
+  <section class="card">
+    <h2>{{$.T "pki.install"}}</h2>
+    <p class="hint">{{$.T "pki.verify"}}</p>
+    {{template "install-steps" $}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+{{end}}

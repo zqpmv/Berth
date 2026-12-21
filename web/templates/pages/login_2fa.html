@@ -1,0 +1,14 @@
+{{define "title"}}{{.T "mfa.title"}}{{end}}
+{{define "content"}}
+<h1>{{.T "mfa.title"}}</h1>
+<p class="muted">{{.T "mfa.hint"}}</p>
+{{template "alert" .}}
+<form method="post" action="/login/2fa" class="form">
+  <label>{{.T "mfa.code"}}
+    <input name="code" required autocomplete="one-time-code" inputmode="numeric" autofocus maxlength="11" class="mono" placeholder="123456">
+  </label>
+  <button class="btn btn-primary btn-block">{{.T "mfa.verify"}}</button>
+</form>
+<p class="hint">{{.T "mfa.recovery_hint"}}</p>
+<p><a href="/login">← {{.T "mfa.back"}}</a></p>
+{{end}}

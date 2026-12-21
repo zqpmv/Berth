@@ -1,0 +1,32 @@
+{{define "title"}}{{.T "setup.title"}}{{end}}
+{{define "content"}}
+<h1>{{.T "setup.title"}}</h1>
+<p class="muted">{{.T "setup.lead"}}</p>
+{{template "alert" .}}
+<form method="post" action="/setup" class="form">
+  <label>{{.T "setup.username"}}
+    <input name="username" required minlength="3" maxlength="64" autocomplete="username" value="{{.Data.Username}}" pattern="[A-Za-z0-9._\-]{3,64}" autofocus>
+  </label>
+  <label>{{.T "setup.password"}}
+    <input type="password" name="password" required minlength="12" autocomplete="new-password">
+  </label>
+  <label>{{.T "setup.password2"}}
+    <input type="password" name="password2" required minlength="12" autocomplete="new-password">
+  </label>
+  <hr>
+  <label>{{.T "setup.base_domain"}}
+    <input name="base_domain" required value="{{.Data.BaseDomain}}" placeholder="home.lan" spellcheck="false">
+    <small class="hint">{{.T "setup.base_domain_hint"}}</small>
+  </label>
+  <label>{{.T "setup.default_tls"}}
+    <select name="default_tls">
+      <option value="internal" {{if eq (str .Data.DefaultTLS) "internal"}}selected{{end}}>{{.T "tls.internal"}}</option>
+      <option value="public_acme" {{if eq (str .Data.DefaultTLS) "public_acme"}}selected{{end}}>{{.T "tls.public_acme"}}</option>
+      <option value="none" {{if eq (str .Data.DefaultTLS) "none"}}selected{{end}}>{{.T "tls.none"}}</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" name="offline" {{if .Data.Offline}}checked{{end}}><span>{{.T "setup.offline"}}<small class="hint">{{.T "setup.offline_hint"}}</small></span></label>
+  <label class="check"><input type="checkbox" name="publish_panel" {{if .Data.PublishPanel}}checked{{end}}><span>{{.T "setup.panel_host"}}</span></label>
+  <button class="btn btn-primary btn-block">{{.T "setup.submit"}}</button>
+</form>
+{{end}}

@@ -1,0 +1,14 @@
+{{define "title"}}{{.T "nav.modules"}}{{end}}
+{{define "content"}}{{$d := .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "nav.modules"}}</h1>
+    <p class="muted">Caddy {{if $d.Version}}{{$d.Version}}{{else}}?{{end}} · {{$.T "md.count" $d.Total}}</p></div></div>
+  <p class="hint">{{$.T "md.hint"}}</p>
+  {{range $d.Groups}}
+  <section class="card">
+    <h2 class="mono">{{.Namespace}}</h2>
+    <ul class="mod-list">{{range .Modules}}<li><a class="mono" href="{{$.DocsBase}}modules/{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></li>{{end}}</ul>
+  </section>
+  {{else}}<div class="card empty">{{$.T "md.none"}}</div>{{end}}
+</div>
+{{end}}

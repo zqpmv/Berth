@@ -1,0 +1,53 @@
+{{define "title"}}{{.T "st.title"}}{{end}}
+{{define "content"}}
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{.T "st.title"}}</h1></div>
+    {{if .Can "editor"}}<div class="actions">{{if .Can "admin"}}<a class="btn" href="/import">{{template "icon" "upload"}} {{.T "nav.import"}}</a>{{end}}<a class="btn btn-primary" href="/sites/new">{{template "icon" "plus"}} {{.T "st.new"}}</a></div>{{end}}
+  </div>
+  {{with .Data}}
+  {{if .Imported}}{{template "flash" ($.T "im.done" .Imported)}}{{end}}
+  {{if not .Rows}}<div class="empty">{{template "icon" "globe"}}<p>{{$.T "st.empty"}}</p><a class="btn" href="/containers">{{$.T "nav.containers"}}</a></div>{{else}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{$.T "st.name"}}</th><th>{{$.T "st.hosts"}}</th><th class="hide-sm">{{$.T "st.upstreams"}}</th><th class="hide-sm">{{$.T "st.tls"}}</th><th>{{$.T "common.status"}}</th><th class="right"><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}{{$row := .}}
+      <tr class="{{if not .S.Enabled}}row-muted{{end}}">
+        <td><a class="cell-title" href="/sites/{{.S.ID}}"><b>{{.S.Name}}</b></a>
+          <div class="cell-sub">{{if .S.ContainerName}}{{$.T "st.from_container" .S.ContainerName}}{{end}}{{if .S.FromLabels}} · {{$.T "st.from_labels"}}{{end}}{{if .S.LANOnly}} · LAN{{end}}</div></td>
+        <td>{{range .S.Hosts}}<a class="host-link" href="{{if eq (str $row.EffTLS) "none"}}http{{else}}https{{end}}://{{.}}" target="_blank" rel="noopener">{{.}}</a>{{end}}</td>
+        <td class="hide-sm mono small">{{range .S.Upstreams}}<div>{{.Scheme}}://{{.Dial}}</div>{{end}}</td>
+        <td class="hide-sm">{{template "tls-pill" .EffTLS}}</td>
+        <td hx-get="/sites/{{.S.ID}}/status" hx-trigger="load" hx-swap="innerHTML"><span class="muted small">{{$.T "st.checking"}}</span></td>
+        <td class="right nowrap">
+          <a class="btn btn-sm" href="/sites/{{.S.ID}}">{{$.T "common.edit"}}</a>
+          {{if $.Can "editor"}}
+          <form method="post" action="/sites/{{.S.ID}}/toggle" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{if .S.Enabled}}{{$.T "common.disable"}}{{else}}{{$.T "common.enable"}}{{end}}</button></form>
+          {{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "status"}}
+{{with .Data}}
+  {{if not .Enabled}}<span class="pill pill-gray">{{$.T "common.disabled"}}</span>{{else}}
+  <div class="status-stack">
+    {{if .Up}}<span class="pill pill-green"><span class="dot dot-ok"></span>{{$.T "st.up"}}</span>{{else}}<span class="pill pill-red"><span class="dot dot-bad"></span>{{$.T "st.down"}}</span>{{end}}
+    {{if .TLS}}
+      {{if .Cert.OK}}
+        {{if .CertSoon}}<span class="pill pill-amber" title="{{.Cert.Issuer}}">{{$.T "st.cert_expiring" (date .Cert.NotAfter)}}</span>
+        {{else}}<span class="pill pill-blue hide-sm" title="{{.Cert.Issuer}}">{{template "icon" "lock"}}{{$.T "st.cert_ok" (date .Cert.NotAfter)}}</span>{{end}}
+      {{else}}<span class="pill pill-gray" title="{{.Cert.Error}}">{{template "icon" "lock"}}{{$.T "st.cert_none"}}</span>{{end}}
+    {{end}}
+  </div>
+  {{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,19 @@
+{
+  "name": "berth-editor",
+  "private": true,
+  "description": "CodeMirror 6 bundle for Berth (web/static/vendor/berth-editor.js)",
+  "scripts": {
+    "build": "esbuild editor.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=../static/vendor/berth-editor.js"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@lezer/highlight": "^1.2.5",
+    "esbuild": "^0.28.2"
+  }
+}

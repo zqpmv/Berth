@@ -1,0 +1,153 @@
+{
+  "admin": {
+    "config": {
+      "persist": true
+    },
+    "listen": "unix//run/caddy/admin.sock|0660"
+  },
+  "apps": {
+    "http": {
+      "http_port": 80,
+      "https_port": 443,
+      "servers": {
+        "https": {
+          "@id": "server-https",
+          "listen": [
+            ":443"
+          ],
+          "routes": [
+            {
+              "@id": "route-od",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "od:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "*.apps.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "@id": "route-plain",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "plain:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "od.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        }
+      }
+    },
+    "pki": {
+      "certificate_authorities": {
+        "corp": {
+          "install_trust": false,
+          "intermediate": {
+            "certificate": "/var/lib/caddy-panel/files/corp-int.pem",
+            "private_key": "/var/lib/caddy-panel/files/corp-int-key.pem"
+          },
+          "intermediate_common_name": "Corp Intermediate",
+          "intermediate_lifetime": "30d",
+          "maintenance_interval": "10m",
+          "name": "Corp CA",
+          "renewal_window_ratio": 0.3,
+          "root": {
+            "certificate": "/var/lib/caddy-panel/files/corp-root.pem",
+            "private_key": "/var/lib/caddy-panel/files/corp-root-key.pem"
+          },
+          "root_common_name": "Corp Root"
+        },
+        "local": {
+          "install_trust": false,
+          "name": "Berth Local CA"
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "on_demand": {
+          "permission": {
+            "endpoint": "http://panel:8080/tls/ask",
+            "module": "http"
+          }
+        },
+        "policies": [
+          {
+            "@id": "policy-internal-local",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "mqtt.home.lan",
+              "od.home.lan"
+            ]
+          },
+          {
+            "@id": "policy-internal-local-ondemand",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "on_demand": true,
+            "subjects": [
+              "*.apps.home.lan"
+            ]
+          }
+        ]
+      },
+      "certificates": {
+        "automate": [
+          "mqtt.home.lan",
+          "od.home.lan"
+        ]
+      }
+    }
+  }
+}

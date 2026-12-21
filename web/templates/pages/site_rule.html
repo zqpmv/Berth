@@ -1,0 +1,69 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "ru.rule"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$r := $d.Rule}}{{$id := $d.Site.ID}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+<form method="post" action="/sites/{{$id}}/rules" class="form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="rid" value="{{$r.ID}}">
+  <section class="card">
+    <h2>{{if $d.NewRule}}{{$.T "ru.add"}}{{else}}{{$.T "ru.rule"}} {{$r.ID}}{{end}}</h2>
+    <label>{{$.T "ru.group"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/route"}}
+      <select name="group">
+        {{range list3}}<option value="{{.}}" {{if eq . $r.Group}}selected{{end}}>{{$.T (printf "ru.g_%s" .)}}</option>{{end}}
+      </select></label>
+    <label data-when="group=handle_path">{{$.T "ru.path_prefix"}}
+      <input name="path_prefix" class="mono" value="{{if eq $r.Group "handle_path"}}{{with $r.Conds}}{{(index . 0).Value}}{{end}}{{end}}" placeholder="/api/*" spellcheck="false">
+      <small class="hint">{{$.T "ru.path_prefix_hint"}}</small></label>
+    <div data-when="group=handle|route">
+      <label>{{$.T "ru.when"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/matchers"}}
+        <select name="matcher">
+          <option value="_inline">{{$.T "ru.inline"}}</option>
+          {{range $d.Site.Opts.Matchers}}<option value="{{.Name}}" {{if eq .Name $r.Matcher}}selected{{end}}>@{{.Name}}</option>{{end}}
+        </select></label>
+      <div data-when="matcher=_inline">{{template "cond-rows" dict "P" $ "Rows" $d.CondRows}}</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <label>{{$.T "ru.then"}}
+      <select name="action">
+        {{range ruleActions}}<option value="{{.}}" {{if eq . $r.Action}}selected{{end}}>{{$.T (printf "ru.a_%s" .)}}</option>{{end}}
+      </select></label>
+    <label data-when="action=proxy">{{$.T "st.upstreams"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy"}}
+      <input name="upstreams" class="mono" value="{{if eq $r.Action "proxy"}}{{$r.Upstreams}}{{end}}" placeholder="api:8080 api2:8080" spellcheck="false"></label>
+    <div data-when="action=redir" class="field-row">
+      <label class="grow">{{$.T "ru.to"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/redir"}}<input name="to" class="mono" value="{{if eq $r.Action "redir"}}{{$r.To}}{{end}}" placeholder="https://example.lan{uri}" spellcheck="false"></label>
+      <label>{{$.T "ru.code"}}<select name="redir_code">{{range codes5}}<option value="{{.}}" {{if eq . $r.Code}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    </div>
+    <div data-when="action=respond|error">
+      <label>{{$.T "ru.status"}}<input name="code" type="number" min="100" max="599" value="{{if $r.Code}}{{$r.Code}}{{end}}"></label>
+      <label>{{$.T "ru.body"}}<textarea name="body" rows="4" class="mono" spellcheck="false">{{$r.Body}}</textarea></label>
+    </div>
+    <div data-when="action=file_server|php">
+      <label>root {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/root"}}<input name="root" class="mono" value="{{$r.Root}}" placeholder="/srv/site" spellcheck="false">
+        <small class="hint">{{$.T "ru.root_hint"}}</small></label>
+    </div>
+    <div data-when="action=file_server">
+      <label class="check"><input type="checkbox" name="browse" {{if $r.Browse}}checked{{end}}><span>browse</span></label>
+      <label class="check"><input type="checkbox" name="spa" {{if $r.SPA}}checked{{end}}><span>{{$.T "ru.spa"}}</span></label>
+    </div>
+    <label data-when="action=php">php_fastcgi {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/php_fastcgi"}}<input name="php_upstream" class="mono" value="{{if eq $r.Action "php"}}{{$r.Upstreams}}{{end}}" placeholder="php:9000" spellcheck="false"></label>
+    <label data-when="action=rewrite">{{$.T "ru.to"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/rewrite"}}<input name="rewrite_to" class="mono" value="{{if eq $r.Action "rewrite"}}{{$r.To}}{{end}}" placeholder="/index.php?{query}" spellcheck="false"></label>
+    <div data-when="action=uri" class="field-row">
+      <label>uri {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/uri"}}<select name="uri_op">{{range uriOps}}<option value="{{.}}" {{if eq . $r.URIOp}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <label class="grow">{{$.T "ru.args"}}<input name="uri_args" class="mono" value="{{$r.URIArgs}}" placeholder="/api" spellcheck="false"></label>
+    </div>
+    <label data-when="action=caddyfile">{{$.T "ru.raw"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives"}}
+      <textarea name="raw" rows="8" class="mono code-input" spellcheck="false" data-tab-indent>{{$r.Raw}}</textarea>
+      <small class="hint">{{$.T "ru.raw_hint"}}</small></label>
+    <label>{{$.T "ru.comment"}}<input name="comment" value="{{$r.Comment}}" maxlength="200"></label>
+    <label class="check"><input type="checkbox" name="disabled" {{if $r.Disabled}}checked{{end}}><span>{{$.T "ru.disabled"}}</span></label>
+  </section>
+  <div class="form-actions">
+    <span class="spacer"></span>
+    <a class="btn btn-ghost" href="/sites/{{$id}}/rules">{{$.T "common.cancel"}}</a>
+    <button class="btn btn-primary">{{$.T "common.save"}}</button>
+  </div>
+</form>
+</div>
+{{end}}

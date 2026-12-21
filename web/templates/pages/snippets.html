@@ -1,0 +1,45 @@
+{{define "title"}}{{.T "nav.snippets"}}{{end}}
+{{define "content"}}{{$d := .Data}}
+<div class="page narrow">
+  <div class="page-head">
+    <div><h1>{{$.T "nav.snippets"}}</h1><p class="muted">{{$.T "sn.lead"}}</p></div>
+    {{if and ($.Can "editor") (not $d.Edit)}}<div class="actions"><a class="btn btn-primary" href="/snippets/new">{{template "icon" "plus"}} {{$.T "sn.add"}}</a></div>{{end}}
+  </div>
+  {{if $d.Saved}}{{template "flash" ($.T "common.saved_applied")}}{{end}}
+  {{if $d.Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{$d.Error}}
+    {{if $d.Fragment}}<details class="frag-err"><summary>{{$.T "ad.checked_text"}}</summary><pre class="code">{{$d.Fragment}}</pre></details>{{end}}</div></div>{{end}}
+
+  {{with $d.Edit}}
+  <form method="post" action="/snippets" class="form card">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="old" value="{{if not $d.New}}{{.ID}}{{end}}">
+    <div class="field-row">
+      <label class="grow">{{$.T "sn.name"}}<input name="id" value="{{.ID}}" required pattern="[a-z0-9][a-z0-9_\-]*" class="mono" {{if not $d.New}}readonly{{end}}></label>
+      <label>{{$.T "sn.kind"}}
+        <select name="kind">
+          <option value="snippet" {{if eq .Kind "snippet"}}selected{{end}}>import (snippet)</option>
+          <option value="route" {{if eq .Kind "route"}}selected{{end}}>invoke (named route)</option>
+        </select></label>
+    </div>
+    <label>{{$.T "sn.description"}}<input name="description" value="{{.Description}}" maxlength="200"></label>
+    <label>{{$.T "sn.body"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/concepts#snippets"}}
+      <textarea name="body" rows="10" data-editor="caddyfile" class="mono code-input" spellcheck="false" data-tab-indent required placeholder="header {&#10;	Strict-Transport-Security max-age=31536000&#10;}">{{.Body}}</textarea>
+      <small class="hint">{{$.T "sn.body_hint"}}</small></label>
+    <div class="form-actions"><span class="spacer"></span><a class="btn btn-ghost" href="/snippets">{{$.T "common.cancel"}}</a><button class="btn btn-primary">{{$.T "ad.check_save"}}</button></div>
+  </form>
+  {{end}}
+
+  {{with $d.List}}
+  <div class="table-wrap card"><table class="table">
+    <thead><tr><th>{{$.T "sn.name"}}</th><th>{{$.T "sn.kind"}}</th><th>{{$.T "sn.used"}}</th><th><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+    <tbody>{{range .}}
+      <tr><td><code>{{.ID}}</code>{{with .Description}}<div class="muted small">{{.}}</div>{{end}}</td>
+        <td>{{if eq .Kind "route"}}invoke{{else}}import{{end}}</td>
+        <td>{{with index $d.UsedBy .ID}}{{join . ", "}}{{else}}<span class="muted">—</span>{{end}}</td>
+        <td class="row-actions">{{if $.Can "editor"}}<a class="btn btn-sm" href="/snippets/{{.ID}}">{{$.T "common.edit"}}</a>
+          <form method="post" action="/snippets/{{.ID}}/delete" class="inline" data-confirm="{{$.T "sn.delete_confirm" .ID}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-danger">{{$.T "common.delete"}}</button></form>{{end}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}{{if not $d.Edit}}<div class="card empty">{{$.T "sn.empty"}}</div>{{end}}{{end}}
+</div>
+{{end}}

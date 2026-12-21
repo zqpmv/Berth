@@ -1,0 +1,140 @@
+{{define "logo"}}<svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="var(--accent)"/><rect x="17" y="12" width="30" height="10" rx="5" fill="#fff"/><rect x="25" y="21" width="14" height="7" fill="#fff"/><path d="M21 28h22l-2 21H23z" fill="#fff"/><rect x="13" y="49" width="38" height="5" rx="2.5" fill="#fff"/><circle cx="32" cy="35.5" r="3.6" fill="var(--accent)"/><path d="M30.2 37.5h3.6l1 6.5h-5.6z" fill="var(--accent)"/></svg>{{end}}
+
+{{define "icon"}}<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{if eq . "home"}}<path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/>{{else if eq . "box"}}<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>{{else if eq . "globe"}}<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>{{else if eq . "shield"}}<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>{{else if eq . "clock"}}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>{{else if eq . "list"}}<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>{{else if eq . "gear"}}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>{{else if eq . "theme"}}<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>{{else if eq . "logout"}}<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>{{else if eq . "menu"}}<path d="M3 6h18M3 12h18M3 18h18"/>{{else if eq . "x"}}<path d="M18 6 6 18M6 6l12 12"/>{{else if eq . "plus"}}<path d="M12 5v14M5 12h14"/>{{else if eq . "external"}}<path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>{{else if eq . "info"}}<circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/>{{else if eq . "warn"}}<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>{{else if eq . "check"}}<path d="m5 12 5 5L20 7"/>{{else if eq . "download"}}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>{{else if eq . "copy"}}<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>{{else if eq . "search"}}<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>{{else if eq . "lock"}}<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>{{else if eq . "server"}}<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>{{else if eq . "activity"}}<path d="M3 12h4l3 8 4-16 3 8h4"/>{{else if eq . "file"}}<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/>{{else if eq . "upload"}}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>{{else if eq . "users"}}<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>{{else if eq . "archive"}}<rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"/>{{else if eq . "key"}}<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>{{else if eq . "link"}}<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>{{end}}</svg>{{end}}
+
+{{define "alert"}}{{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}{{end}}
+
+{{define "flash"}}{{if .}}<div class="alert alert-ok" role="status">{{template "icon" "check"}}<div>{{.}}</div></div>{{end}}{{end}}
+
+{{define "docs"}}<a class="docs-link" href="{{.Base}}{{.Path}}" target="_blank" rel="noopener noreferrer" title="Caddy docs">{{template "icon" "info"}}</a>{{end}}
+
+{{define "tls-pill"}}<span class="pill {{if eq (str .) "internal"}}pill-blue{{else if eq (str .) "public_acme"}}pill-green{{else if eq (str .) "none"}}pill-gray{{else}}pill-violet{{end}}">{{str .}}</span>{{end}}
+
+{{/* .P = page, .Name = field name, .Value = current, .Offline, .Inherit = include "default" option */}}
+{{define "tls-select"}}<select name="{{.Name}}" id="{{.Name}}" x-model="tls">
+  {{if .Inherit}}<option value="" {{if eq (str .Value) ""}}selected{{end}}>{{.P.T "tls."}}</option>{{end}}
+  {{range tlsModes}}
+    {{$m := str .}}
+    {{if .Implemented}}
+      {{if and $.Offline .NeedsInternet}}<option value="{{$m}}" disabled>{{$.P.T (printf "tls.%s" $m)}} — {{$.P.T "tls.offline_blocked"}}</option>
+      {{else}}<option value="{{$m}}" {{if eq (str $.Value) $m}}selected{{end}}>{{$.P.T (printf "tls.%s" $m)}}</option>{{end}}
+    {{else}}<option value="{{$m}}" disabled>{{$.P.T (printf "tls.%s" $m)}} — {{$.P.T "tls.soon"}}</option>{{end}}
+  {{end}}
+</select>{{end}}
+
+{{define "preview"}}{{/* .P page, .V *apply.Preview */}}
+<section class="preview">
+  <h3>{{.P.T "pv.title"}}</h3>
+  {{if not .V.Changed}}<p class="muted">{{.P.T "pv.nochange"}}</p>{{else}}
+  <div class="preview-grid">
+    {{if .V.AddedHosts}}<div><div class="label">{{.P.T "pv.added"}}</div>{{range .V.AddedHosts}}<span class="pill pill-green">+ {{.}}</span> {{end}}</div>{{end}}
+    {{if .V.RemovedHosts}}<div><div class="label">{{.P.T "pv.removed"}}</div>{{range .V.RemovedHosts}}<span class="pill pill-red">− {{.}}</span> {{end}}</div>{{end}}
+    {{if .V.NewCerts}}<div><div class="label">{{.P.T "pv.certs"}}</div>{{range .V.NewCerts}}<span class="pill pill-blue">{{.}}</span> {{end}}</div>{{end}}
+  </div>
+  <details><summary>{{.P.T "pv.diff"}}</summary>{{template "diff" .V.Diff}}</details>
+  {{end}}
+</section>{{end}}
+
+{{define "diff"}}<pre class="diff">{{range .}}<span class="d{{if eq .Op 43}}a{{else if eq .Op 45}}r{{else if eq .Op 126}}s{{else}}c{{end}}">{{if eq .Op 126}}  {{.Text}}{{else}}{{op .Op}} {{.Text}}{{end}}</span>
+{{end}}</pre>{{end}}
+
+{{define "tls-fields"}}{{/* .P page, .F tlsForm; parent has x-data with tls getters */}}{{$f := .F}}{{$p := .P}}
+<label>{{$p.T "pub.tls"}} {{template "docs" dict "Base" $p.DocsBase "Path" "caddyfile/directives/tls"}}
+  <select name="{{$f.Prefix}}tls" x-model="tls">
+    {{if $f.Inherit}}<option value="" {{if eq (str $f.Choice.Mode) ""}}selected{{end}}>{{$p.T "tls."}}</option>{{end}}
+    {{range tlsModes}}{{$m := str .}}
+      {{if and $f.NoCustom (eq $m "custom")}}
+      {{else if and $f.Offline (eq $m "public_acme")}}<option value="{{$m}}" disabled>{{$p.T (printf "tls.%s" $m)}} — {{$p.T "tls.offline_blocked"}}</option>
+      {{else}}<option value="{{$m}}" {{if eq (str $f.Choice.Mode) $m}}selected{{end}}>{{$p.T (printf "tls.%s" $m)}}</option>{{end}}
+    {{end}}
+  </select>
+</label>
+<label x-show="isInternal">{{$p.T "tls.ca"}} {{template "docs" dict "Base" $p.DocsBase "Path" "caddyfile/options#pki-options"}}
+  <select name="{{$f.Prefix}}ca_id">
+    {{range $f.PKI.CAs}}<option value="{{.ID}}" {{if or (eq .ID $f.Choice.CAID) (and (eq $f.Choice.CAID "") (eq .ID "local"))}}selected{{end}}>{{.Name}} · {{.ID}}</option>{{end}}
+  </select>
+</label>
+<div x-show="isLocalACME">
+  {{with $f.LocalIssuers}}
+  <label>{{$p.T "tls.source"}} {{template "docs" dict "Base" $p.DocsBase "Path" "json/apps/tls/automation/policies/issuers/acme/"}}
+    <select name="{{$f.Prefix}}issuer_local">
+      {{range .}}<option value="{{.ID}}" {{if eq .ID $f.Choice.Issuer}}selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </label>
+  {{else}}<p class="hint">{{$p.T "tls.no_local_sources"}} <a href="/issuers/new?preset=stepca">{{$p.T "is.add"}} →</a></p>{{end}}
+</div>
+<label x-show="isPublicACME">{{$p.T "tls.source"}} {{template "docs" dict "Base" $p.DocsBase "Path" "automatic-https#acme-challenges"}}
+  <select name="{{$f.Prefix}}issuer_public">
+    <option value="">{{$p.T "tls.le_builtin"}}</option>
+    {{range $f.PublicIssuers}}<option value="{{.ID}}" {{if eq .ID $f.Choice.Issuer}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+</label>
+<label class="check" x-show="isACME"><input type="checkbox" name="{{$f.Prefix}}fallback" {{if $f.Choice.Fallback}}checked{{end}}> <span>{{$p.T "tls.fallback"}}<small>{{$p.T "tls.fallback_hint"}}</small></span></label>
+<div x-show="isCustom">
+  {{with $f.PKI.Certs}}
+  <label>{{$p.T "tls.cert"}}
+    <select name="{{$f.Prefix}}cert_id">
+      {{range .}}<option value="{{.ID}}" {{if eq .ID $f.Choice.Cert}}selected{{end}}>{{.Name}} · {{join .Subjects ", "}} · {{date .NotAfter}}</option>{{end}}
+    </select>
+  </label>
+  {{else}}<p class="hint">{{$p.T "tls.no_certs"}} <a href="/certs">{{$p.T "nav.certs_inv"}} →</a></p>{{end}}
+</div>
+{{end}}
+
+{{define "site-tabs"}}{{/* .P page, .S site, .Tab current */}}{{$id := .S.ID}}
+<nav class="subnav" aria-label="{{.P.T "st.sections"}}">
+  <a href="/sites/{{$id}}" {{if eq .Tab "basic"}}aria-current="page"{{end}}>{{.P.T "st.basic"}}</a>
+  <a href="/sites/{{$id}}/proxy" {{if eq .Tab "proxy"}}aria-current="page"{{end}}>{{.P.T "st.tab_proxy"}}</a>
+  <a href="/sites/{{$id}}/rules" {{if or (eq .Tab "rules") (eq .Tab "rule") (eq .Tab "matcher")}}aria-current="page"{{end}}>{{.P.T "st.tab_rules"}}{{with .S.Opts.Rules}} <span class="count">{{len .}}</span>{{end}}</a>
+  <a href="/sites/{{$id}}/access" {{if eq .Tab "access"}}aria-current="page"{{end}}>{{.P.T "st.tab_access"}}</a>
+  <a href="/sites/{{$id}}/logs" {{if eq .Tab "logs"}}aria-current="page"{{end}}>{{.P.T "st.tab_logs"}}{{if .S.Opts.Log.Enabled}} <span class="dot dot-ok"></span>{{end}}</a>
+  <a href="/sites/{{$id}}/extra" {{if eq .Tab "extra"}}aria-current="page"{{end}}>{{.P.T "st.advanced"}}</a>
+</nav>{{end}}
+
+{{define "tab-head"}}{{/* .P page, .D siteTab */}}
+<div class="page-head">
+  <div>
+    <a class="back" href="/sites">← {{.P.T "st.title"}}</a>
+    <h1>{{.D.Site.Name}}</h1>
+    <p class="muted mono">{{join .D.Site.Hosts ", "}}</p>
+  </div>
+</div>
+{{template "site-tabs" dict "P" .P "S" .D.Site "Tab" .D.Tab}}
+{{if .D.Saved}}{{template "flash" (.P.T "common.saved_applied")}}{{end}}
+{{range .D.Warnings}}<div class="alert alert-warn" role="status">{{template "icon" "info"}}<div>{{$.P.T "ad.warnings"}}: {{.}}</div></div>{{end}}
+{{if .D.Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.D.Error}}
+  {{if .D.Fragment}}<details class="frag-err"><summary>{{.P.T "ad.checked_text"}}</summary><pre class="code">{{.D.Fragment}}</pre></details>{{end}}
+</div></div>{{end}}
+{{end}}
+
+{{define "cond-rows"}}{{/* .P page, .Rows []Cond */}}
+<div class="cond-table" role="group" aria-label="{{.P.T "ru.conditions"}}">
+  <div class="cond-head"><span>{{.P.T "ru.ctype"}}</span><span>{{.P.T "ru.cname"}}</span><span>{{.P.T "ru.cvalue"}}</span><span>NOT</span></div>
+  {{range $i, $c := .Rows}}
+  <div class="cond-row">
+    <select name="cond_type_{{$i}}" aria-label="{{$.P.T "ru.ctype"}} {{inc $i}}">
+      <option value="">—</option>
+      {{range condTypes}}<option value="{{.}}" {{if eq . $c.Type}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <input name="cond_name_{{$i}}" value="{{$c.Name}}" placeholder="X-Header / key" spellcheck="false" aria-label="{{$.P.T "ru.cname"}} {{inc $i}}">
+    <input name="cond_value_{{$i}}" value="{{$c.Value}}" class="mono" spellcheck="false" placeholder="/api/*" aria-label="{{$.P.T "ru.cvalue"}} {{inc $i}}">
+    <label class="check tight"><input type="checkbox" name="cond_not_{{$i}}" {{if $c.Not}}checked{{end}} aria-label="NOT {{inc $i}}"></label>
+  </div>
+  {{end}}
+  <small class="hint">{{.P.T "ru.cond_hint"}}</small>
+</div>{{end}}
+
+{{define "access-table"}}{{/* .P page, .Rows entries, .Site show site column */}}
+<div class="table-wrap"><table class="table logs">
+  <thead><tr><th>{{.P.T "lg.time"}}</th>{{if .Site}}<th>{{.P.T "lg.site"}}</th>{{end}}<th>{{.P.T "lg.status"}}</th><th>{{.P.T "lg.request"}}</th><th class="hide-sm">IP</th><th class="hide-sm num">{{.P.T "lg.ms"}}</th></tr></thead>
+  <tbody>{{template "access-rows" .}}</tbody>
+</table></div>{{end}}
+
+{{define "access-rows"}}{{$site := .Site}}{{range .Rows}}{{if .Raw}}<tr><td colspan="6" class="mono small">{{.Raw}}</td></tr>{{else}}<tr>
+  <td class="mono small nowrap" title="{{daytime .TS}}">{{hhmmss .TS}}</td>
+  {{if $site}}<td class="small">{{.Site}}</td>{{end}}
+  <td><span class="pill {{statusClass .Status}}">{{.Status}}</span></td>
+  <td class="mono small wrap"><b>{{.Method}}</b> {{.Host}}{{.URI}}{{if .UserID}} <span class="pill pill-gray">{{.UserID}}</span>{{end}}</td>
+  <td class="mono small hide-sm">{{.IP}}</td>
+  <td class="mono small hide-sm num">{{durMS .Duration}}</td>
+</tr>{{end}}{{end}}{{end}}

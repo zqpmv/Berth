@@ -1,0 +1,59 @@
+{{define "title"}}{{if .Data.New}}{{.T "ca.new"}}{{else}}{{.T "ca.edit" .Data.CA.ID}}{{end}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div>
+    <a class="back" href="/pki">← {{$.T "pki.title"}}</a>
+    <h1>{{if .New}}{{$.T "ca.new"}}{{else}}{{.CA.Name}} <code class="small muted">{{.CA.ID}}</code>{{end}}</h1>
+  </div></div>
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+  <form method="post" action="/pki/ca" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    {{if .New}}<input type="hidden" name="new" value="1">{{end}}
+    <section class="card">
+      <div class="field-row">
+        <label>ID {{template "docs" dict "Base" $.DocsBase "Path" "json/apps/pki/certificate_authorities/"}}
+          {{if .New}}<input name="id" value="{{.CA.ID}}" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" spellcheck="false" placeholder="corp">
+          {{else}}<input value="{{.CA.ID}}" disabled><input type="hidden" name="id" value="{{.CA.ID}}">{{end}}
+          <small class="hint">{{$.T "ca.id_hint"}}</small></label>
+        <label class="grow">{{$.T "pki.name"}}<input name="name" value="{{.CA.Name}}" placeholder="Home CA"></label>
+      </div>
+      <div class="field-row">
+        <label class="grow">root_common_name<input name="root_cn" value="{{.CA.RootCN}}" placeholder="{{$.T "ca.cn_default"}}"></label>
+        <label class="grow">intermediate_common_name<input name="intermediate_cn" value="{{.CA.IntermediateCN}}" placeholder="{{$.T "ca.cn_default"}}"></label>
+      </div>
+      <p class="hint">{{$.T "ca.cn_hint"}}</p>
+      <div class="field-row">
+        <label>intermediate_lifetime<input name="intermediate_lifetime" value="{{.CA.IntermediateLifetime}}" placeholder="7d" spellcheck="false"></label>
+        <label>maintenance_interval<input name="maintenance_interval" value="{{.CA.MaintenanceInterval}}" placeholder="10m" spellcheck="false"></label>
+        <label>renewal_window_ratio<input name="renewal_window_ratio" value="{{if .CA.RenewalWindowRatio}}{{.CA.RenewalWindowRatio}}{{end}}" placeholder="0.2" inputmode="decimal"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{$.T "ca.import"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#pki-options"}}</h2>
+      <p class="muted">{{$.T "ca.import_lead"}}</p>
+      {{if .Imported}}<p><span class="pill pill-violet">{{$.T "ca.imported"}}</span>{{if .HasInter}} <span class="pill pill-violet">+ intermediate</span>{{end}}</p>
+      <label class="check"><input type="checkbox" name="drop_import"><span>{{$.T "ca.drop_import"}}</span></label>{{end}}
+      {{if not .CanSecrets}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "err.no_key"}}</div></div>{{end}}
+      <div class="field-row">
+        <label class="grow">{{$.T "ca.root_cert"}}<input type="file" name="root_cert" accept=".pem,.crt,.cer"></label>
+        <label class="grow">{{$.T "ca.root_key"}}<input type="file" name="root_key" accept=".pem,.key"></label>
+      </div>
+      <div class="field-row">
+        <label class="grow">{{$.T "ca.int_cert"}}<input type="file" name="int_cert" accept=".pem,.crt,.cer"></label>
+        <label class="grow">{{$.T "ca.int_key"}}<input type="file" name="int_key" accept=".pem,.key"></label>
+      </div>
+      <p class="hint">{{$.T "ca.import_hint"}}</p>
+    </section>
+    <div class="form-actions">
+      {{if and (not .New) (ne .CA.ID "local")}}<button type="submit" form="del-ca" class="btn btn-danger-ghost"{{if .UsedBy}} disabled title="{{$.T "common.used_by"}}: {{join .UsedBy ", "}}"{{end}}>{{$.T "common.delete"}}</button>{{end}}
+      <span class="spacer"></span>
+      <a class="btn btn-ghost" href="/pki">{{$.T "common.cancel"}}</a>
+      <button class="btn btn-primary">{{$.T "common.apply"}}</button>
+    </div>
+  </form>
+  {{if and (not .New) (ne .CA.ID "local")}}<form id="del-ca" method="post" action="/pki/ca/{{.CA.ID}}/delete" data-confirm="{{$.T "ca.delete_confirm" .CA.ID}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"></form>{{end}}
+</div>
+{{end}}
+{{end}}

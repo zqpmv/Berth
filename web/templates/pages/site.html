@@ -1,0 +1,102 @@
+{{define "title"}}{{if .Data.New}}{{.T "st.new"}}{{else}}{{.T "st.edit" .Data.Site.Name}}{{end}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head">
+    <div>
+      <a class="back" href="/sites">← {{$.T "st.title"}}</a>
+      <h1>{{if .New}}{{$.T "st.new"}}{{else}}{{.Site.Name}}{{end}}</h1>
+      {{if .Site.ContainerName}}<p class="muted">{{$.T "st.from_container" .Site.ContainerName}}</p>{{end}}
+    </div>
+    {{if and (not .New) ($.Can "editor")}}
+    <div class="actions">
+      <form method="post" action="/sites/{{.Site.ID}}/duplicate" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn">{{$.T "common.duplicate"}}</button></form>
+      <form method="post" action="/sites/{{.Site.ID}}/delete" class="inline" data-confirm="{{$.T "st.delete_confirm" .Site.Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-danger">{{$.T "common.delete"}}</button></form>
+    </div>
+    {{end}}
+  </div>
+
+  {{if not .New}}{{template "site-tabs" dict "P" $ "S" .Site "Tab" "basic"}}{{end}}
+  {{if .Saved}}{{template "flash" ($.T "st.saved")}}{{end}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+
+  <form method="post" action="{{if .New}}/sites{{else}}/sites/{{.Site.ID}}{{end}}" class="form" x-data="siteForm" data-scheme="{{.Scheme}}" data-tls="{{.Site.TLSMode}}">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <input type="hidden" name="id" value="{{.Site.ID}}">
+    <div class="tabs" data-tabs>
+      <div class="tablist" role="tablist">
+        <button role="tab" type="button" data-tab="basic" aria-selected="true">{{$.T "st.basic"}}</button>
+        <button role="tab" type="button" data-tab="tls">TLS</button>
+        <button role="tab" type="button" data-tab="access">{{$.T "st.lan"}}</button>
+      </div>
+
+      <section role="tabpanel" data-panel="basic" class="card">
+        <label>{{$.T "st.name"}}<input name="name" value="{{.Site.Name}}" maxlength="128"></label>
+        <label>{{$.T "st.hosts"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/concepts#addresses"}}
+          <textarea name="hosts" rows="3" required spellcheck="false" class="mono">{{.HostsText}}</textarea>
+          <small class="hint">{{$.T "st.hosts_hint"}}</small></label>
+        <div class="field-row">
+          <label class="grow">{{$.T "st.upstreams"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy"}}
+            <textarea name="upstreams" rows="2" {{if not .Site.Opts.HasFragment}}required {{end}}spellcheck="false" class="mono">{{.UpsText}}</textarea>
+            <small class="hint">{{$.T "st.upstreams_hint"}}</small></label>
+          <label>{{$.T "pub.scheme"}}
+            <select name="scheme" x-model="scheme">
+              <option value="http" {{if eq (str .Scheme) "http"}}selected{{end}}>HTTP</option>
+              <option value="https" {{if eq (str .Scheme) "https"}}selected{{end}}>HTTPS</option>
+              <option value="h2c" {{if eq (str .Scheme) "h2c"}}selected{{end}}>h2c</option>
+            </select></label>
+        </div>
+        <div x-show="isHTTPS" class="sub-card">
+          <label>tls_server_name<input name="server_name" value="{{.ServerName}}" spellcheck="false"></label>
+          <label class="check"><input type="checkbox" name="insecure" {{if .Insecure}}checked{{end}}><span>{{$.T "pub.insecure"}}<small class="hint warn-text">{{$.T "pub.insecure_warn"}}</small></span></label>
+        </div>
+        <label class="check"><input type="checkbox" name="enabled" {{if .Site.Enabled}}checked{{end}}><span>{{$.T "common.enabled"}}</span></label>
+      </section>
+
+      <section role="tabpanel" data-panel="tls" class="card" hidden>
+        {{template "tls-fields" dict "P" $ "F" .TLSF}}
+        <p class="hint" x-show="isDefault">{{$.T "tls.default_hint"}}</p>
+        <p class="hint" x-show="isInternal">{{$.T "pub.what_tls_internal"}}</p>
+        <p class="hint" x-show="isLocalACME">{{$.T "pub.what_tls_local"}}</p>
+        <p class="hint" x-show="isPublicACME">{{$.T "pub.what_tls_acme"}}</p>
+        <p class="hint" x-show="isCustom">{{$.T "pub.what_tls_custom"}}</p>
+        <p class="hint" x-show="isNone">{{$.T "pub.what_tls_none"}}</p>
+        <label class="check"><input type="checkbox" name="on_demand" {{if .Site.Opts.OnDemandTLS}}checked{{end}}><span>{{$.T "od.label"}} {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https#on-demand-tls"}}<small class="hint">{{$.T "od.hint"}}</small></span></label>
+      </section>
+
+      <section role="tabpanel" data-panel="access" class="card" hidden>
+        <label class="check"><input type="checkbox" name="lan_only" {{if .Site.LANOnly}}checked{{end}}><span>{{$.T "pub.lan_only"}}<small class="hint">{{$.T "pub.lan_hint"}}</small></span></label>
+        <label class="check"><input type="checkbox" name="maintenance" {{if .Site.MaintenancePage}}checked{{end}}><span>{{$.T "pub.maintenance"}}</span></label>
+      </section>
+
+    </div>
+
+    <div id="site-preview"></div>
+
+    {{if $.Can "editor"}}
+    <div class="form-actions">
+      <button type="button" class="btn" hx-post="/sites/preview" hx-target="#site-preview" hx-include="closest form">{{$.T "common.preview"}}</button>
+      <span class="spacer"></span>
+      <a class="btn btn-ghost" href="/sites">{{$.T "common.cancel"}}</a>
+      <button class="btn btn-primary">{{$.T "common.save"}}</button>
+    </div>
+    {{end}}
+  </form>
+
+  {{if .Caddyfile}}
+  <details class="card caddyfile">
+    <summary>{{$.T "st.as_caddyfile"}}</summary>
+    <div class="copyline right"><button type="button" class="btn btn-sm" data-copy-target="#cf">{{template "icon" "copy"}} {{$.T "common.copy"}}</button></div>
+    <pre class="code" id="cf">{{.Caddyfile}}</pre>
+  </details>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "sitepreview"}}
+{{with .Data}}
+  {{if .Error}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{.Error}}</div></div>
+  {{else if .Preview}}{{template "preview" dict "P" $ "V" .Preview}}{{end}}
+{{end}}
+{{end}}

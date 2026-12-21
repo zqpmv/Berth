@@ -1,0 +1,205 @@
+// Command panel runs Berth, a web UI for Caddy.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/go-sql-driver/mysql"
+
+	"github.com/caddy-panel/caddy-panel/internal/apply"
+	"github.com/caddy-panel/caddy-panel/internal/autopub"
+	"github.com/caddy-panel/caddy-panel/internal/backup"
+	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
+	"github.com/caddy-panel/caddy-panel/internal/discovery"
+	"github.com/caddy-panel/caddy-panel/internal/secret"
+	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/caddy-panel/caddy-panel/internal/web"
+	webassets "github.com/caddy-panel/caddy-panel/web"
+)
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+// envSecret reads KEY_FILE (Docker secret) or KEY.
+func envSecret(k string) (string, error) {
+	if f := os.Getenv(k + "_FILE"); f != "" {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return "", fmt.Errorf("%s_FILE: %w", k, err)
+		}
+		return strings.TrimSpace(string(b)), nil
+	}
+	return os.Getenv(k), nil
+}
+
+func dsn() (string, error) {
+	if d := os.Getenv("PANEL_DB_DSN"); d != "" {
+		return d, nil
+	}
+	pw, err := envSecret("PANEL_DB_PASSWORD")
+	if err != nil {
+		return "", err
+	}
+	c := mysql.NewConfig()
+	c.User = env("PANEL_DB_USER", "panel")
+	c.Passwd = pw
+	c.Net = "tcp"
+	c.Addr = env("PANEL_DB_ADDR", "mariadb:3306")
+	c.DBName = env("PANEL_DB_NAME", "panel")
+	return c.FormatDSN(), nil
+}
+
+// version is set at build time (-ldflags "-X main.version=...").
+var version = "dev"
+
+func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	slog.SetDefault(log)
+	if err := run(log); err != nil {
+		log.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(log *slog.Logger) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	d, err := dsn()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, d)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	adminAddr := env("CADDY_ADMIN", "unix//run/caddy/admin.sock")
+	caddy := caddyapi.New(adminAddr)
+	box, err := secret.FromFile(os.Getenv("PANEL_SECRET_KEY_FILE"))
+	if err != nil {
+		return err
+	}
+	if box == nil {
+		log.Warn("PANEL_SECRET_KEY_FILE is not set: importing keys, uploading certificates and storing DNS/EAB credentials is disabled")
+	}
+	applier := apply.New(st, caddy, env("CADDY_INFO_DIR", "/run/caddy"), log).
+		WithFiles(box, env("PANEL_FILES_DIR", "/var/lib/caddy-panel/files")).
+		WithLogs(env("CADDY_LOG_DIR", ""))
+
+	// Keep the stored admin address in step with the environment, so the
+	// generated config never cuts the panel off from Caddy.
+	if s, err := st.Settings(ctx); err == nil {
+		want := adminAddr
+		if strings.HasPrefix(want, "unix/") && !strings.Contains(want, "|") {
+			want += "|0660"
+		}
+		if s.AdminListen != want {
+			s.AdminListen = want
+			st.SaveSettings(ctx, s)
+		}
+		if ask := env("PANEL_ASK_URL", "http://panel:8080/tls/ask"); s.OnDemandAsk != ask {
+			s.OnDemandAsk = ask
+			st.SaveSettings(ctx, s)
+		}
+		if up := env("PANEL_UPSTREAM", ""); up != "" && s.PanelUpstream != up {
+			s.PanelUpstream = up
+			st.SaveSettings(ctx, s)
+		}
+	}
+
+	network := env("CADDY_NETWORK", "caddy")
+	var disc *discovery.Service
+	if host := env("DOCKER_HOST", "tcp://docker-socket-proxy:2375"); host != "none" {
+		p, err := discovery.NewDocker(host, env("DOCKER_WRITE", "false") == "true")
+		if err != nil {
+			return err
+		}
+		disc = discovery.NewService(p, discovery.Options{
+			Network: network, Logger: log,
+			ActiveProbe: func() bool {
+				s, err := st.Settings(context.Background())
+				return err != nil || s.ActiveProbe
+			},
+		})
+		go disc.Run(ctx)
+	}
+	var auto *autopub.Reconciler
+	if disc != nil {
+		auto = autopub.New(st, applier, disc, log)
+		go auto.Run(ctx)
+	}
+
+	var trusted []netip.Prefix
+	for _, c := range strings.Split(env("PANEL_TRUSTED_PROXIES", "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16,127.0.0.1/32"), ",") {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(c)); err == nil {
+			trusted = append(trusted, p)
+		}
+	}
+
+	storageDir := env("CADDY_STORAGE_DIR", "/caddy-data/caddy")
+	backups := backup.New(st, applier, env("PANEL_BACKUP_DIR", "/var/lib/caddy-panel/backups"), storageDir, log)
+	go backups.Run(ctx)
+
+	srv, err := web.New(web.Config{
+		Store: st, Applier: applier, Caddy: caddy, Discovery: disc, Logger: log, AutoPublish: auto, Backup: backups,
+		Checker:      web.NewChecker(env("CADDY_TLS_ADDR", "caddy:443")),
+		Assets:       webassets.FS,
+		TrustedProxy: trusted,
+		CaddyNetwork: network,
+		DevNoSecure:  env("PANEL_INSECURE_COOKIES", "false") == "true",
+		StorageDir:   storageDir,
+	})
+	if err != nil {
+		return err
+	}
+
+	go applier.RunReconciler(ctx, 60*time.Second)
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				st.PurgeExpiredSessions(context.Background())
+			}
+		}
+	}()
+
+	hs := &http.Server{
+		Addr:              env("PANEL_LISTEN", ":8080"),
+		Handler:           srv,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+	go func() {
+		<-ctx.Done()
+		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		hs.Shutdown(sctx)
+	}()
+	log.Info("berth listening", "version", version, "addr", hs.Addr, "caddy_admin", adminAddr, "network", network)
+	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}

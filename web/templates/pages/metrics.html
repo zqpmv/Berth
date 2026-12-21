@@ -1,0 +1,41 @@
+{{define "title"}}{{.T "mt.title"}}{{end}}
+{{define "body"}}{{$d := .Data}}{{$s := $d.Snap}}
+<div id="metrics-body" hx-get="/metrics?part=1" hx-trigger="every 5s" hx-swap="outerHTML">
+  {{if $d.Err}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{$d.Err}}</div></div>{{end}}
+  {{if and (not $s.HTTPOn) (not $d.Err)}}<div class="alert alert-info">{{template "icon" "info"}}<div>{{$.T "mt.off"}} {{if $.Can "admin"}}<a href="/server#metrics">{{$.T "nav.server"}} →</a>{{end}}</div></div>{{end}}
+  <div class="cards">
+    <section class="card stat"><div class="stat-label">{{$.T "mt.rate"}}</div><div class="stat-value">{{num $s.Rate}}<small> {{$.T "mt.rps"}}</small></div><div class="stat-sub">{{$.T "mt.since"}} {{hhmmss $s.At}}</div></section>
+    <section class="card stat"><div class="stat-label">{{$.T "mt.total"}}</div><div class="stat-value">{{num $s.Total}}</div><div class="stat-sub">{{$.T "mt.since_start"}}</div></section>
+    <section class="card stat"><div class="stat-label">{{$.T "mt.upstreams"}}</div><div class="stat-value">{{len $s.Upstreams}}</div><div class="stat-sub">{{range $s.Upstreams}}{{if not .Healthy}}<span class="pill pill-red">{{.Addr}}</span> {{end}}{{end}}</div></section>
+  </div>
+  <section class="card flush">
+    <h2 class="pad">{{$.T "mt.by_host"}}</h2>
+    {{if not $s.PerHost}}<p class="hint pad">{{$.T "mt.per_host_hint"}}</p>{{end}}
+    {{if $s.Hosts}}<div class="table-wrap"><table class="table">
+      <thead><tr><th>{{$.T "mt.host"}}</th><th class="num">{{$.T "mt.requests"}}</th><th class="num">{{$.T "mt.rps"}}</th><th class="num">2xx</th><th class="num">3xx</th><th class="num">4xx</th><th class="num">5xx</th><th class="num">{{$.T "mt.avg"}}</th></tr></thead>
+      <tbody>{{range $s.Hosts}}<tr>
+        <td class="mono">{{with index $d.Sites .Host}}<a href="/sites/{{.}}">{{end}}{{.Host}}{{with index $d.Sites .Host}}</a>{{end}}</td>
+        <td class="num">{{num .Requests}}</td><td class="num">{{num .Rate}}</td>
+        <td class="num">{{num (code .Codes 2)}}</td><td class="num">{{num (code .Codes 3)}}</td>
+        <td class="num">{{num (code .Codes 4)}}</td><td class="num {{if gt (code .Codes 5) 0.0}}err-text{{end}}">{{num (code .Codes 5)}}</td>
+        <td class="num">{{ms .AvgMS}} ms</td>
+      </tr>{{end}}</tbody></table></div>
+    {{else}}<p class="muted pad">{{$.T "mt.no_data"}}</p>{{end}}
+  </section>
+  {{if $s.Upstreams}}<section class="card">
+    <h2>{{$.T "mt.upstreams"}}</h2>
+    <ul class="plain">{{range $s.Upstreams}}<li><span class="dot {{if .Healthy}}dot-ok{{else}}dot-bad{{end}}"></span><span class="mono">{{.Addr}}</span> — {{if .Healthy}}{{$.T "mt.healthy"}}{{else}}{{$.T "mt.unhealthy"}}{{end}}</li>{{end}}</ul>
+    <p class="hint">{{$.T "mt.upstreams_hint"}}</p>
+  </section>{{end}}
+</div>{{end}}
+
+{{define "content"}}
+<div class="page">
+  <div class="page-head"><div><h1>{{$.T "mt.title"}}</h1><p class="muted">{{$.T "mt.sub"}}</p></div></div>
+  {{template "body" .}}
+  <section class="card">
+    <h2>Prometheus {{template "docs" dict "Base" $.DocsBase "Path" "metrics"}}</h2>
+    <p class="hint">{{$.T "mt.prom"}}</p>
+  </section>
+</div>
+{{end}}

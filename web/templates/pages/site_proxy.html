@@ -1,0 +1,95 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "st.tab_proxy"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$p := $d.Site.Opts.Proxy}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+<form method="post" action="/sites/{{$d.Site.ID}}/proxy" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <section class="card">
+    <h2>{{$.T "px.lb"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy#load-balancing"}}</h2>
+    <p class="hint">{{$.T "px.lb_hint" (len $d.Site.Upstreams)}}</p>
+    <div class="field-row">
+      <label>lb_policy
+        <select name="lb_policy">
+          <option value="">{{$.T "px.default_random"}}</option>
+          {{range lbPolicies}}<option value="{{.}}" {{if eq . $p.LBPolicy}}selected{{end}}>{{.}}</option>{{end}}
+        </select></label>
+      <label class="grow" data-when="lb_policy=header|cookie|query|weighted_round_robin|random_choose">{{$.T "px.lb_arg"}}
+        <input name="lb_policy_arg" value="{{$p.LBPolicyArg}}" spellcheck="false" placeholder="X-User / session / 3 1">
+        <small class="hint">{{$.T "px.lb_arg_hint"}}</small></label>
+    </div>
+    <div class="field-row">
+      <label>lb_retries<input name="lb_retries" type="number" min="0" value="{{if $p.LBRetries}}{{$p.LBRetries}}{{end}}"></label>
+      <label>lb_try_duration<input name="lb_try_duration" value="{{$p.LBTryDuration}}" placeholder="5s"></label>
+      <label>lb_try_interval<input name="lb_try_interval" value="{{$p.LBTryInterval}}" placeholder="250ms"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "px.active"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy#active-health-checks"}}</h2>
+    <div class="field-row">
+      <label class="grow">health_uri<input name="health_uri" value="{{$p.HealthURI}}" placeholder="/health" spellcheck="false"></label>
+      <label>health_port<input name="health_port" type="number" min="0" max="65535" value="{{if $p.HealthPort}}{{$p.HealthPort}}{{end}}"></label>
+    </div>
+    <div class="field-row">
+      <label>health_interval<input name="health_interval" value="{{$p.HealthInterval}}" placeholder="30s"></label>
+      <label>health_timeout<input name="health_timeout" value="{{$p.HealthTimeout}}" placeholder="5s"></label>
+      <label>health_status<input name="health_status" value="{{$p.HealthStatus}}" placeholder="2xx"></label>
+    </div>
+    <label>health_body <small class="hint">regexp</small><input name="health_body" value="{{$p.HealthBody}}" spellcheck="false"></label>
+    <label>health_headers<textarea name="health_headers" rows="2" class="mono" spellcheck="false" placeholder="Host: app.local">{{$d.HealthHeaders}}</textarea></label>
+    <h3>{{$.T "px.passive"}}</h3>
+    <div class="field-row">
+      <label>fail_duration<input name="fail_duration" value="{{$p.FailDuration}}" placeholder="30s"></label>
+      <label>max_fails<input name="max_fails" type="number" min="0" value="{{if $p.MaxFails}}{{$p.MaxFails}}{{end}}"></label>
+      <label>unhealthy_status<input name="unhealthy_status" value="{{range $i, $c := $p.UnhealthyStatus}}{{if $i}} {{end}}{{$c}}{{end}}" placeholder="502 503"></label>
+    </div>
+    <div class="field-row">
+      <label>unhealthy_latency<input name="unhealthy_latency" value="{{$p.UnhealthyLatency}}" placeholder="5s"></label>
+      <label>unhealthy_request_count<input name="unhealthy_request_count" type="number" min="0" value="{{if $p.UnhealthyRequestCount}}{{$p.UnhealthyRequestCount}}{{end}}"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "px.headers"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy#headers"}}</h2>
+    <label>header_up<textarea name="header_up" rows="3" class="mono" spellcheck="false" placeholder="X-Real-IP: {remote_host}&#10;+X-Extra: 1&#10;-X-Remove">{{$d.HeaderUp}}</textarea></label>
+    <label>header_down<textarea name="header_down" rows="2" class="mono" spellcheck="false">{{$d.HeaderDown}}</textarea>
+      <small class="hint">{{$.T "px.header_syntax"}}</small></label>
+    <label class="check"><input type="checkbox" name="pass_host" {{if $p.PassHost}}checked{{end}}><span>{{$.T "px.pass_host"}}</span></label>
+    <label>trusted_proxies<input name="trusted_proxies" value="{{join $p.TrustedProxies " "}}" placeholder="private_ranges" spellcheck="false"></label>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "px.transport"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy#the-http-transport"}}</h2>
+    <div class="field-row">
+      <label>dial_timeout<input name="dial_timeout" value="{{$p.DialTimeout}}" placeholder="3s"></label>
+      <label>response_header_timeout<input name="response_header_timeout" value="{{$p.ResponseHeaderTimeout}}"></label>
+    </div>
+    <div class="field-row">
+      <label>read_timeout<input name="read_timeout" value="{{$p.ReadTimeout}}"></label>
+      <label>write_timeout<input name="write_timeout" value="{{$p.WriteTimeout}}"></label>
+      <label>keepalive<input name="keepalive" value="{{$p.KeepAlive}}" placeholder="2m / off"></label>
+    </div>
+    <fieldset class="inline-checks"><legend>versions</legend>
+      {{range list4}}<label class="check tight"><input type="checkbox" name="versions" value="{{.}}" {{if has $p.Versions .}}checked{{end}}><span>{{.}}</span></label>{{end}}
+    </fieldset>
+    <label class="check"><input type="checkbox" name="no_compression" {{if $p.NoCompression}}checked{{end}}><span>compression off</span></label>
+    <label>{{$.T "px.trust_pool"}}<input type="file" name="trust_pool" accept=".pem,.crt"><small class="hint">{{$.T "px.trust_pool_hint"}}</small></label>
+    {{if $p.TrustPoolPEM}}<label class="check"><input type="checkbox" name="trust_pool_remove"><span>{{$.T "px.trust_pool_remove"}}</span></label>{{end}}
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "px.streaming"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/reverse_proxy#streaming"}}</h2>
+    <div class="field-row">
+      <label>flush_interval<input name="flush_interval" value="{{$p.FlushInterval}}" placeholder="-1"></label>
+      <label>stream_timeout<input name="stream_timeout" value="{{$p.StreamTimeout}}"></label>
+      <label>stream_close_delay<input name="stream_close_delay" value="{{$p.StreamCloseDelay}}"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="buffer_requests" {{if $p.BufferRequests}}checked{{end}}><span>request_buffers</span></label>
+    <label class="check"><input type="checkbox" name="buffer_responses" {{if $p.BufferResponses}}checked{{end}}><span>response_buffers</span></label>
+    <label>{{$.T "px.max_buffer"}}<input name="max_buffer_size" value="{{$p.MaxBufferSize}}" placeholder="10MB"></label>
+  </section>
+
+  {{if $.Can "editor"}}<div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>{{end}}
+</form>
+</div>
+{{end}}

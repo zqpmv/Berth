@@ -1,0 +1,95 @@
+{{define "title"}}{{.T "ce.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head"><div><h1>{{$.T "ce.title"}}</h1><p class="muted">{{$.T "ce.lead"}}</p></div></div>
+  {{template "flash" .Flash}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+
+  <section class="card">
+    <h2>{{$.T "ce.inventory"}}</h2>
+    {{if .InvErr}}<p class="hint warn-text">{{.InvErr}}</p>{{end}}
+    {{if not .StorageDir}}<p class="muted">{{$.T "ce.no_storage"}}</p>
+    {{else if not .Inventory}}<p class="muted">{{$.T "ce.inv_empty"}}</p>
+    {{else}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{$.T "ce.names"}}</th><th class="hide-sm">{{$.T "ce.issuer"}}</th><th class="hide-sm">{{$.T "ce.issued"}}</th><th>{{$.T "ce.expires"}}</th><th>{{$.T "common.status"}}</th></tr></thead>
+      <tbody>
+      {{range .Inventory}}
+        <tr>
+          <td>{{range .Names}}<div class="mono small">{{.}}</div>{{end}}{{if .Site}}<div class="cell-sub">{{.Site}}</div>{{end}}</td>
+          <td class="hide-sm">{{.Issuer}}<div class="cell-sub mono">{{.Source}}</div></td>
+          <td class="hide-sm small">{{time .NotBefore}}</td>
+          <td class="small">{{time .NotAfter}}<div class="cell-sub">{{until .NotAfter}}</div></td>
+          <td>{{if eq .Status "expired"}}<span class="pill pill-red">{{$.T "ce.expired_s"}}</span>{{else if eq .Status "renewing"}}<span class="pill pill-amber">{{$.T "ce.renewing"}}</span>{{else}}<span class="pill pill-green">{{$.T "ce.ok"}}</span>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{end}}
+    <p class="hint">{{$.T "ce.inv_hint" .StorageDir}}</p>
+  </section>
+
+  <section class="card" id="uploaded">
+    <h2>{{$.T "ce.uploaded"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/tls"}}</h2>
+    {{if .Custom}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{$.T "st.name"}}</th><th>{{$.T "ce.names"}}</th><th>{{$.T "ce.expires"}}</th><th class="hide-sm">{{$.T "common.used_by"}}</th><th class="right"><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+      <tbody>
+      {{range .Custom}}
+        <tr>
+          <td><b>{{.C.Name}}</b><div class="cell-sub">{{.C.Issuer}}</div></td>
+          <td class="mono small">{{join .C.Subjects ", "}}</td>
+          <td class="small">{{date .C.NotAfter}} {{if .Expired}}<span class="pill pill-red">{{$.T "ce.expired_s"}}</span>{{else if .Soon}}<span class="pill pill-amber">{{$.T "ce.soon" $.Data.WarnDays}}</span>{{end}}</td>
+          <td class="hide-sm small">{{if .UsedBy}}{{join .UsedBy ", "}}{{else}}<span class="muted">—</span>{{end}}</td>
+          <td class="right">{{if $.Can "admin"}}<form method="post" action="/certs/{{.C.ID}}/delete" class="inline" data-confirm="{{$.T "ce.delete_confirm" .C.Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost" {{if .UsedBy}}disabled title="{{$.T "common.used_by"}}: {{join .UsedBy ", "}}"{{end}}>{{$.T "common.delete"}}</button></form>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<p class="muted">{{$.T "ce.uploaded_empty"}}</p>{{end}}
+    {{if $.Can "admin"}}
+    <form method="post" action="/certs" enctype="multipart/form-data" class="form sub-card">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <div class="field-row">
+        <label class="grow">{{$.T "ce.cert_file"}}<input type="file" name="cert" accept=".pem,.crt,.cer" required></label>
+        <label class="grow">{{$.T "ce.key_file"}}<input type="file" name="key" accept=".pem,.key" required></label>
+        <label>{{$.T "st.name"}}<input name="name" placeholder="nas-2026"></label>
+      </div>
+      {{if not .CanSecrets}}<p class="hint warn-text">{{$.T "err.no_key"}}</p>{{end}}
+      <div class="form-actions"><small class="hint">{{$.T "ce.upload_hint"}}</small><span class="spacer"></span><button class="btn btn-primary">{{template "icon" "plus"}} {{$.T "ce.upload"}}</button></div>
+    </form>
+    <form method="post" action="/certs/warn" class="form inline-form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <label>{{$.T "ce.warn_days"}}<input type="number" name="warn_days" min="1" max="365" value="{{.WarnDays}}"></label>
+      <button class="btn btn-sm">{{$.T "common.save"}}</button>
+    </form>
+    {{end}}
+  </section>
+
+  <section class="card" id="wildcards">
+    <h2>{{$.T "ce.wildcards"}} {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https#wildcard-certificates"}}</h2>
+    <p class="muted">{{$.T "ce.wildcards_lead"}}</p>
+    {{range .Wildcards}}
+      <div class="wild-row"><code>*.{{.W.Domain}}</code> <span class="pill pill-blue">{{.Label}}</span>
+        {{if $.Can "admin"}}<form method="post" action="/certs/wildcards/{{.W.Domain}}/delete" class="inline" data-confirm="{{$.T "ce.wild_delete" .W.Domain}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "common.delete"}}</button></form>{{end}}</div>
+    {{end}}
+    {{if $.Can "admin"}}
+    <form method="post" action="/certs/wildcards" class="form sub-card" x-data="siteForm" data-tls="internal">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <label>{{$.T "ce.wild_domain"}}
+        <input name="domain" list="bd-list" placeholder="home.lan" required spellcheck="false">
+        <datalist id="bd-list">{{range .BaseDomains}}<option value="{{.Domain}}">{{end}}</datalist></label>
+      {{template "tls-fields" dict "P" $ "F" .WTLS}}
+      <p class="hint" x-show="isPublicACME">{{$.T "ce.wild_dns"}}</p>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{template "icon" "plus"}} {{$.T "ce.wild_add"}}</button></div>
+    </form>
+    {{end}}
+  </section>
+</div>
+{{end}}
+{{end}}

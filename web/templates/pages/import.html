@@ -1,0 +1,37 @@
+{{define "title"}}{{.T "im.title"}}{{end}}
+{{define "content"}}{{$d := .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "im.title"}}</h1><p class="muted">{{$.T "im.sub"}}</p></div></div>
+  {{if $d.Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{$d.Error}}</div></div>{{end}}
+  <form method="post" action="/import" class="form card">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <label>Caddyfile {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile"}}
+      <textarea name="caddyfile" rows="16" data-editor="caddyfile" class="mono code-input" spellcheck="false" data-tab-indent required placeholder="grafana.home.lan {&#10;	tls internal&#10;	reverse_proxy grafana:3000&#10;}">{{$d.Text}}</textarea>
+      <small class="hint">{{$.T "im.hint"}}</small></label>
+    <div class="form-actions">
+      <button class="btn" name="apply" value="0">{{$.T "im.preview"}}</button>
+      <span class="spacer"></span>
+      {{if $d.Plan}}<button class="btn btn-primary" name="apply" value="1">{{$.T "im.apply"}}</button>{{end}}
+    </div>
+  </form>
+  {{with $d.Plan}}
+  <section class="card">
+    <h2>{{$.T "im.plan"}}</h2>
+    <h3>{{$.T "im.sites"}} · {{len .Sites}}</h3>
+    {{if .Sites}}<div class="table-wrap"><table class="table">
+      <thead><tr><th>{{$.T "st.hosts"}}</th><th>{{$.T "st.upstreams"}}</th><th>TLS</th><th>{{$.T "im.fragment"}}</th></tr></thead>
+      <tbody>{{range .Sites}}<tr>
+        <td class="mono">{{join .Hosts ", "}}</td>
+        <td class="mono small">{{range .Upstreams}}<div>{{.Scheme}}://{{.Dial}}</div>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>{{if .TLSMode}}{{template "tls-pill" .TLSMode}}{{else}}<span class="muted">{{$.T "im.default"}}</span>{{end}}</td>
+        <td>{{if .Opts.Extra}}<details><summary class="small">{{$.T "im.lines"}}</summary><pre class="code small">{{.Opts.Extra}}</pre></details>{{else}}—{{end}}</td>
+      </tr>{{end}}</tbody></table></div>{{else}}<p class="muted">—</p>{{end}}
+    {{with .Snippets}}<h3>{{$.T "nav.snippets"}} · {{len .}}</h3><p>{{range $i, $s := .}}{{if $i}}, {{end}}<code>{{$s.ID}}</code>{{end}}</p>{{end}}
+    {{with .ServerSet}}<h3>{{$.T "im.global"}}</h3><p>{{range $i, $s := .}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}</p>{{end}}
+    {{with .Notes}}<h3>{{$.T "im.notes"}}</h3>
+    <ul class="plain notes">{{range .}}<li><span class="pill {{if .Skip}}pill-amber{{else}}pill-gray{{end}}">{{if .Skip}}{{$.T "im.skipped"}}{{else}}{{$.T "im.note"}}{{end}}</span> <b class="mono">{{.Where}}</b> — {{.Text}}</li>{{end}}</ul>{{end}}
+    <p class="hint">{{$.T "im.after"}}</p>
+  </section>
+  {{end}}
+</div>
+{{end}}

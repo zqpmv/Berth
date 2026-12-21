@@ -1,0 +1,186 @@
+{{define "title"}}{{.T "ct.title"}}{{end}}
+{{define "content"}}
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{.T "ct.title"}}</h1><p class="muted">{{.T "ct.lead"}}</p></div>
+  </div>
+  <form class="toolbar" id="ct-filter" hx-get="/containers/table" hx-target="#ct-table" hx-trigger="input changed delay:250ms from:input[name=q], change" hx-push-url="false">
+    <div class="search">{{template "icon" "search"}}<input type="search" name="q" value="{{.Data.Q}}" placeholder="{{.T "common.search"}}" aria-label="{{.T "common.search"}}"></div>
+    <div class="seg" role="radiogroup">
+      <label><input type="radio" name="f" value="" {{if eq .Data.F ""}}checked{{end}}><span>{{.T "ct.filter_all"}}</span></label>
+      <label><input type="radio" name="f" value="pub" {{if eq .Data.F "pub"}}checked{{end}}><span>{{.T "ct.filter_pub"}}</span></label>
+      <label><input type="radio" name="f" value="unpub" {{if eq .Data.F "unpub"}}checked{{end}}><span>{{.T "ct.filter_unpub"}}</span></label>
+    </div>
+    <select name="p" aria-label="{{.T "ct.project"}}">
+      <option value="">{{.T "ct.all_projects"}}</option>
+      {{range .Data.Projects}}<option value="{{.}}" {{if eq . $.Data.P}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </form>
+  <div hx-ext="sse" sse-connect="/events">
+    <div id="ct-table" hx-get="/containers/table" hx-include="#ct-filter" hx-trigger="sse:containers, containers-changed from:body">
+      {{template "table" .}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "table"}}
+{{with .Data}}
+  {{if .NoDocker}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>DOCKER_HOST is not configured.</div></div>{{end}}
+  {{if .Err}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{$.T "ct.discovery_error" .Err}}</div></div>{{end}}
+  {{if and (not .Rows) (not .Err)}}<div class="empty">{{template "icon" "box"}}<p>{{if .Total}}—{{else}}{{$.T "ct.empty"}}{{end}}</p></div>{{else if .Rows}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{$.T "ct.name"}}</th><th class="hide-sm">{{$.T "ct.project"}}</th><th>{{$.T "ct.ports"}}</th><th>{{$.T "ct.route"}}</th><th class="right"><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}
+      <tr class="{{if not .C.Running}}row-muted{{end}}">
+        <td>
+          <div class="cell-title">
+            <span class="dot {{if .C.Running}}{{if eq .C.Health "unhealthy"}}dot-bad{{else if eq .C.Health "starting"}}dot-warn{{else}}dot-ok{{end}}{{else}}dot-off{{end}}" title="{{.C.Status}}"></span>
+            <b>{{.C.Name}}</b>
+          </div>
+          <div class="cell-sub mono">{{.C.Image}}</div>
+          {{if and .C.Running (not .Shared) (or .WebPorts (not .C.Ports))}}<div class="cell-warn">{{template "icon" "warn"}} {{$.T "ct.no_network"}}</div>{{end}}
+        </td>
+        <td class="hide-sm">{{if .C.Project}}<span class="mono">{{.C.Project}}</span><div class="cell-sub">{{.C.Service}}</div>{{else}}<span class="muted">—</span>{{end}}</td>
+        <td>
+          {{if .C.Ports}}<div class="ports">{{range .C.Ports}}
+            <span class="port port-{{if .Protocol}}{{.Protocol}}{{else}}unknown{{end}}" title="{{range $i, $s := .Sources}}{{if $i}}, {{end}}{{$.T (printf "src.%s" $s)}}{{end}}{{if .HostPort}} · host :{{.HostPort}}{{end}}">
+              <b>{{.Port}}</b><small>{{$.T (printf "proto.%s" .Protocol)}}</small>
+            </span>{{end}}</div>
+          {{else}}<span class="muted">—</span>{{end}}
+        </td>
+        <td>
+          {{with .Site}}{{$sid := .ID}}
+            {{range .Hosts}}<a class="host-link" href="/sites/{{$sid}}">{{.}}</a>{{end}}
+          {{else}}<span class="pill pill-gray">{{$.T "ct.not_published"}}</span>{{end}}
+        </td>
+        <td class="right nowrap">
+          {{if $.Can "editor"}}
+            {{if or .WebPorts (not .C.Ports)}}
+            <button type="button" class="btn btn-sm {{if not .Site}}btn-primary{{end}}" hx-get="/containers/{{short .C.ID}}/publish" hx-target="#drawer">{{$.T "ct.publish"}}</button>
+            {{else}}<span class="muted small">{{$.T "ct.no_web_ports"}}</span>{{end}}
+          {{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+  {{if not .Updated.IsZero}}<p class="muted small right">{{$.T "ct.updated" (ago .Updated)}}</p>{{end}}
+{{end}}
+{{end}}
+
+{{define "drawer"}}
+{{with .Data}}
+<div class="drawer-backdrop" data-close-drawer></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" x-data="publishForm" data-scheme="{{.Scheme}}" data-tls="{{.TLS.Mode}}">
+  <header class="drawer-head">
+    <div><h2 id="drawer-title">{{$.T "pub.title"}}</h2><div class="cell-sub mono">{{.C.Name}} · {{.C.Image}}</div></div>
+    <button type="button" class="icon-btn" data-close-drawer aria-label="{{$.T "common.close"}}">{{template "icon" "x"}}</button>
+  </header>
+  <form class="drawer-body form" hx-post="/containers/{{short .C.ID}}/publish" hx-target="#drawer" hx-disabled-elt="#pub-submit">
+    {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+    {{if .Existing}}<div class="alert alert-info">{{template "icon" "info"}}<div>{{$.T "ct.published"}}: {{join .Existing.Hosts ", "}}</div></div>{{end}}
+    {{if and .C.Running (not .Shared)}}
+      <div class="alert alert-warn">{{template "icon" "warn"}}<div>
+        {{$.T "pub.no_network_warn" $.Network}}
+        <div class="small">{{$.T "ct.connect_hint"}}</div>
+        <div class="copyline"><code>docker network connect {{$.Network}} {{.C.Name}}</code><button type="button" class="icon-btn" data-copy="docker network connect {{$.Network}} {{.C.Name}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></div>
+        <div class="small">{{$.T "ct.compose_hint"}}</div>
+        <pre class="snippet">networks: [{{$.Network}}]
+# …
+networks:
+  {{$.Network}}:
+    external: true</pre>
+        {{if and ($.Can "admin") $.Data.CanConnect}}<button type="button" class="btn btn-sm" hx-post="/containers/{{short .C.ID}}/connect" hx-confirm="{{$.T "ct.connect_confirm" $.Network}}" hx-swap="none">{{$.T "ct.connect" $.Network}}</button>{{end}}
+      </div></div>
+    {{end}}
+
+    <div class="field-row">
+      <label class="grow">{{$.T "pub.subdomain"}}
+        <div class="input-group">
+          <input name="subdomain" value="{{.Subdomain}}" required pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" spellcheck="false" autocomplete="off" autofocus>
+          {{if .BaseDomains}}
+          <select name="base" aria-label="{{$.T "pub.base"}}">{{range .BaseDomains}}<option value="{{.Domain}}" {{if eq .Domain $.Data.Base}}selected{{end}}>.{{.Domain}}</option>{{end}}</select>
+          {{end}}
+        </div>
+      </label>
+    </div>
+
+    <div class="field-row">
+      <label>{{$.T "pub.port"}}
+        <select name="port" required>
+          {{range .Ports}}<option value="{{.Port}}" {{if eq .Port $.Data.Port}}selected{{end}}>{{.Port}} · {{$.T (printf "proto.%s" .Protocol)}}</option>{{end}}
+          {{if not .Ports}}<option value="">—</option>{{end}}
+        </select>
+      </label>
+      <label>{{$.T "pub.scheme"}}
+        <select name="scheme" x-model="scheme">
+          <option value="http" {{if eq (str .Scheme) "http"}}selected{{end}}>HTTP</option>
+          <option value="https" {{if eq (str .Scheme) "https"}}selected{{end}}>HTTPS</option>
+          <option value="h2c" {{if eq (str .Scheme) "h2c"}}selected{{end}}>h2c</option>
+        </select>
+      </label>
+    </div>
+
+    {{template "tls-fields" dict "P" $ "F" .TLSF}}
+
+    <label class="check"><input type="checkbox" name="lan_only" {{if .LANOnly}}checked{{end}}><span>{{$.T "pub.lan_only"}}<small class="hint">{{$.T "pub.lan_hint"}}</small></span></label>
+    <label class="check"><input type="checkbox" name="maintenance" {{if .Maintenance}}checked{{end}}><span>{{$.T "pub.maintenance"}}</span></label>
+    <div x-show="isHTTPS">
+      <label class="check"><input type="checkbox" name="insecure" {{if .Insecure}}checked{{end}}><span>{{$.T "pub.insecure"}}<small class="hint warn-text">{{$.T "pub.insecure_warn"}}</small></span></label>
+    </div>
+
+    <div class="what">
+      <div class="what-title">{{template "icon" "info"}} {{$.T "pub.what"}}</div>
+      <ul>
+        <li>{{$.T "pub.what1" .URL}}</li>
+        <li>{{$.T "pub.what2" .Dial}}</li>
+        <li>{{$.T (printf "pub.what_tls_%s" (str .EffTLS))}}</li>
+      </ul>
+    </div>
+
+    <div id="pub-preview"></div>
+
+    <footer class="drawer-foot">
+      <button type="button" class="btn" hx-post="/containers/{{short .C.ID}}/preview" hx-target="#pub-preview" hx-include="closest form">{{$.T "common.preview"}}</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-ghost" data-close-drawer>{{$.T "common.cancel"}}</button>
+      <button type="submit" id="pub-submit" class="btn btn-primary">{{$.T "common.apply"}}</button>
+    </footer>
+  </form>
+</aside>
+{{end}}
+{{end}}
+
+{{define "pubpreview"}}
+{{with .Data}}
+  {{if .Error}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{.Error}}</div></div>
+  {{else if .Preview}}{{template "preview" dict "P" $ "V" .Preview}}{{end}}
+{{end}}
+{{end}}
+
+{{define "done"}}
+{{with .Data}}
+<div class="drawer-backdrop" data-close-drawer></div>
+<aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <header class="drawer-head">
+    <h2 id="drawer-title">{{$.T "pub.done"}}</h2>
+    <button type="button" class="icon-btn" data-close-drawer aria-label="{{$.T "common.close"}}">{{template "icon" "x"}}</button>
+  </header>
+  <div class="drawer-body">
+    <div class="success">
+      <div class="success-icon">{{template "icon" "check"}}</div>
+      <p>{{$.T "pub.done_lead"}}</p>
+      <p><a class="big-link" href="{{.URL}}" target="_blank" rel="noopener">{{.URL}} {{template "icon" "external"}}</a></p>
+      <p class="muted small">→ {{.Dial}}</p>
+      {{if eq (str .EffTLS) "internal"}}<p class="hint">{{$.T "pub.done_cert"}} <a href="/pki">{{$.T "nav.ca"}}</a></p>{{end}}
+    </div>
+    <footer class="drawer-foot"><span class="spacer"></span><button type="button" class="btn btn-primary" data-close-drawer>{{$.T "common.close"}}</button></footer>
+  </div>
+</aside>
+{{end}}
+{{end}}

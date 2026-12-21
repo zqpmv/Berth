@@ -1,0 +1,21 @@
+{{define "title"}}{{.T "ra.title"}}{{end}}
+{{define "content"}}{{$d := .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><a class="back" href="/settings">← {{$.T "nav.settings"}}</a><h1>{{$.T "ra.title"}}</h1></div></div>
+  {{if $d.Saved}}{{template "flash" ($.T "common.saved_applied")}}{{end}}
+  {{if $d.Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{$d.Error}}</div></div>{{end}}
+  <div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "ra.warn"}}</div></div>
+  <form method="post" action="/settings/raw" class="form card">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <label>{{$.T "ra.apps"}} {{template "docs" dict "Base" $.DocsBase "Path" "json/apps/"}}
+      <textarea name="apps" rows="16" data-editor="json" class="mono code-input" spellcheck="false" data-tab-indent>{{$d.Text}}</textarea>
+      <small class="hint">{{$.T "ra.hint"}}</small></label>
+    <div class="form-actions">
+      <button class="btn" name="preview" value="1">{{$.T "common.preview"}}</button>
+      <span class="spacer"></span>
+      <button class="btn btn-primary">{{$.T "common.save"}}</button>
+    </div>
+  </form>
+  {{with $d.Preview}}{{template "preview" dict "P" $ "V" .}}{{end}}
+</div>
+{{end}}

@@ -1,0 +1,36 @@
+{{define "title"}}{{.T "pki.public_title"}}{{end}}
+{{define "content"}}
+<h1>{{.T "pki.public_title"}}</h1>
+<p class="muted">{{.T "pki.public_lead"}}</p>
+{{with .Data}}
+  {{if .Err}}<div class="alert alert-error">{{$.T "pki.unavailable" .Err}}</div>{{end}}
+  {{with .Root}}
+  <div class="dl-grid">
+    <a class="btn btn-primary" href="root.crt">{{template "icon" "download"}} {{$.T "pki.pem"}}</a>
+    <a class="btn" href="root.der">{{template "icon" "download"}} {{$.T "pki.der"}}</a>
+    <a class="btn" href="root.mobileconfig">{{template "icon" "download"}} {{$.T "pki.mobileconfig"}}</a>
+  </div>
+  <dl class="kv">
+    <dt>{{$.T "pki.root_cn"}}</dt><dd>{{.Subject}}</dd>
+    <dt>{{$.T "pki.valid"}}</dt><dd>{{date .NotAfter}}</dd>
+    <dt>{{$.T "pki.fp"}}</dt><dd><code class="fp">{{.Fingerprint}}</code></dd>
+  </dl>
+  <p class="hint">{{$.T "pki.verify"}}</p>
+  {{template "install-steps" $}}
+  {{end}}
+  {{with .Others}}
+  <h2>{{$.T "pki.other_cas"}}</h2>
+  {{range .}}
+  <div class="sub-card">
+    <b>{{.CA.Name}}</b> <span class="muted small">{{.Root.Subject}}</span>
+    <div class="dl-grid">
+      <a class="btn btn-sm" href="{{.CA.ID}}/root.crt">{{template "icon" "download"}} PEM</a>
+      <a class="btn btn-sm" href="{{.CA.ID}}/root.der">{{template "icon" "download"}} DER</a>
+      <a class="btn btn-sm" href="{{.CA.ID}}/root.mobileconfig">{{template "icon" "download"}} iOS/macOS</a>
+    </div>
+    <code class="fp small">{{.Root.Fingerprint}}</code>
+  </div>
+  {{end}}
+  {{end}}
+{{end}}
+{{end}}

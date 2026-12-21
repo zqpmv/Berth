@@ -1,0 +1,70 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "st.tab_rules"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$id := $d.Site.ID}}
+<div class="page">
+{{template "tab-head" dict "P" $ "D" $d}}
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{$.T "ru.title"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/handle"}}</h2>
+    {{if $.Can "editor"}}<a class="btn btn-primary" href="/sites/{{$id}}/rules/new">{{template "icon" "plus"}} {{$.T "ru.add"}}</a>{{end}}
+  </div>
+  <p class="hint">{{$.T "ru.order_hint"}}</p>
+  {{with $d.Site.Opts.Rules}}
+  <div class="table-wrap"><table class="table rules">
+    <thead><tr><th>#</th><th>{{$.T "ru.group"}}</th><th>{{$.T "ru.when"}}</th><th>{{$.T "ru.then"}}</th><th><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+    <tbody>
+    {{range $i, $r := .}}
+      <tr {{if $r.Disabled}}class="disabled"{{end}}>
+        <td>{{inc $i}}</td>
+        <td><span class="pill {{if eq $r.Group "route"}}pill-violet{{else if eq $r.Group "handle_path"}}pill-blue{{else}}pill-gray{{end}}">{{$r.Group}}</span></td>
+        <td class="mono">{{condText $r}}{{if $r.Comment}}<div class="muted small">{{$r.Comment}}</div>{{end}}</td>
+        <td class="mono">{{actionText $r}}</td>
+        <td class="row-actions">
+          {{if $.Can "editor"}}
+          <form method="post" action="/sites/{{$id}}/rules/{{$r.ID}}/up" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm" aria-label="{{$.T "ru.up"}}" title="{{$.T "ru.up"}}" {{if eq $i 0}}disabled{{end}}>↑</button></form>
+          <form method="post" action="/sites/{{$id}}/rules/{{$r.ID}}/down" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm" aria-label="{{$.T "ru.down"}}" title="{{$.T "ru.down"}}">↓</button></form>
+          <form method="post" action="/sites/{{$id}}/rules/{{$r.ID}}/toggle" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm">{{if $r.Disabled}}{{$.T "common.enable"}}{{else}}{{$.T "common.disable"}}{{end}}</button></form>
+          <a class="btn btn-sm" href="/sites/{{$id}}/rules/{{$r.ID}}">{{$.T "common.edit"}}</a>
+          <form method="post" action="/sites/{{$id}}/rules/{{$r.ID}}/delete" class="inline" data-confirm="{{$.T "ru.delete_confirm"}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-danger">{{$.T "common.delete"}}</button></form>
+          {{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="empty">{{$.T "ru.empty"}}</p>{{end}}
+  <p class="hint">{{$.T "ru.fallback" (len $d.Site.Upstreams)}}</p>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>{{$.T "ru.matchers"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/matchers#named-matchers"}}</h2>
+    {{if $.Can "editor"}}<a class="btn" href="/sites/{{$id}}/matchers/_new">{{template "icon" "plus"}} {{$.T "ru.add_matcher"}}</a>{{end}}
+  </div>
+  {{with $d.Site.Opts.Matchers}}
+  <ul class="plain-list">
+    {{range .}}<li><code>@{{.Name}}</code> <span class="mono muted">{{condText (ruleOf .)}}</span>
+      {{if $.Can "editor"}}<a class="btn btn-sm" href="/sites/{{$id}}/matchers/{{.Name}}">{{$.T "common.edit"}}</a>
+      <form method="post" action="/sites/{{$id}}/matchers/{{.Name}}/delete" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-danger">{{$.T "common.delete"}}</button></form>{{end}}</li>{{end}}
+  </ul>
+  {{else}}<p class="muted">{{$.T "ru.no_matchers"}}</p>{{end}}
+</section>
+
+{{if $.Can "editor"}}
+<section class="card">
+  <h2>{{$.T "tp.title"}}</h2>
+  <p class="hint">{{$.T "tp.hint"}}</p>
+  <div class="tpl-grid">
+    {{range $d.Templates}}
+    <form method="post" action="/sites/{{$id}}/templates/{{.}}" class="tpl">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <strong>{{$.T (printf "tp.%s" .)}}</strong>
+      <small class="muted">{{$.T (printf "tp.%s_d" .)}}</small>
+      <button class="btn btn-sm">{{$.T "tp.apply"}}</button>
+    </form>
+    {{end}}
+  </div>
+</section>
+{{end}}
+</div>
+{{end}}

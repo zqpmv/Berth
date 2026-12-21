@@ -1,0 +1,17 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "ru.matchers"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$id := $d.Site.ID}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+<form method="post" action="/sites/{{$id}}/matchers" class="form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <input type="hidden" name="old" value="{{$d.Matcher.Name}}">
+  <section class="card">
+    <h2>{{$.T "ru.matcher"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/matchers#named-matchers"}}</h2>
+    <label>{{$.T "ru.mname"}}<input name="name" value="{{$d.Matcher.Name}}" pattern="[a-z0-9][a-z0-9_\-]*" required class="mono" placeholder="office"></label>
+    {{template "cond-rows" dict "P" $ "Rows" $d.CondRows}}
+    <p class="hint">{{$.T "ru.matcher_hint"}}</p>
+  </section>
+  <div class="form-actions"><span class="spacer"></span><a class="btn btn-ghost" href="/sites/{{$id}}/rules">{{$.T "common.cancel"}}</a><button class="btn btn-primary">{{$.T "common.save"}}</button></div>
+</form>
+</div>
+{{end}}

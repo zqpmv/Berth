@@ -1,0 +1,117 @@
+{{define "title"}}{{.T "ac.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "ac.title"}}</h1><p class="muted">{{.U.Username}} · {{$.T (printf "role.%s" .U.Role)}}</p></div></div>
+  {{template "flash" .Flash}}
+  {{template "alert" .}}
+
+  {{if .NewToken}}
+  <section class="card" id="new-token">
+    <h2>{{$.T "tk.created"}}</h2>
+    <p>{{$.T "tk.once"}}</p>
+    <div class="copyline"><code class="secret-once" id="token-value">{{.NewToken}}</code><button type="button" class="icon-btn" data-copy="{{.NewToken}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></div>
+    <pre class="code small">curl -H "Authorization: Bearer {{.NewToken}}" "$BERTH_URL/api/v1/me"</pre>
+  </section>
+  {{end}}
+
+  {{if .NewCodes}}
+  <section class="card" id="recovery-codes">
+    <h2>{{$.T "mfa.codes_title"}}</h2>
+    <p>{{$.T "mfa.codes_once"}}</p>
+    <ul class="codes">{{range .NewCodes}}<li>{{.}}</li>{{end}}</ul>
+    <button type="button" class="btn btn-sm" data-copy="{{join .NewCodes "\n"}}">{{template "icon" "copy"}} {{$.T "common.copy"}}</button>
+  </section>
+  {{end}}
+
+  <section class="card" id="mfa">
+    <h2>{{$.T "mfa.title"}}</h2>
+    {{if .U.TOTPEnabled}}
+      <p><span class="pill pill-green">{{$.T "mfa.on"}}</span> {{$.T "mfa.on_text"}}</p>
+      <p class="small muted">{{$.T "mfa.codes_left" (len .U.RecoveryCodes)}}</p>
+      <form method="post" action="/account/2fa/recovery" class="inline-form">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        {{template "reauth" dict "P" $ "U" .U}}
+        <button class="btn btn-sm">{{$.T "mfa.regen"}}</button>
+      </form>
+      <form method="post" action="/account/2fa/disable" class="inline-form" data-confirm="{{$.T "mfa.disable_confirm"}}">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        {{template "reauth" dict "P" $ "U" .U}}
+        <button class="btn btn-sm btn-danger">{{$.T "mfa.disable"}}</button>
+      </form>
+    {{else if .Enrolling}}
+      <div class="enrol">
+        <img class="qr" src="/account/2fa/qr.png" width="200" height="200" alt="{{$.T "mfa.qr_alt"}}">
+        <div>
+          <ol class="steps">
+            <li>{{$.T "mfa.step1"}}</li>
+            <li>{{$.T "mfa.step2"}} <code class="mono">{{.SecretText}}</code> <button type="button" class="icon-btn" data-copy="{{.SecretText}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></li>
+            <li>{{$.T "mfa.step3"}}</li>
+          </ol>
+          <form method="post" action="/account/2fa/enable" class="inline-form">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+            <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="123456" aria-label="{{$.T "mfa.code"}}" required>
+            <button class="btn btn-primary">{{$.T "mfa.enable"}}</button>
+          </form>
+        </div>
+      </div>
+    {{else}}
+      <p>{{$.T "mfa.off_text"}}</p>
+      <form method="post" action="/account/2fa/start"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-primary">{{$.T "mfa.setup"}}</button></form>
+    {{end}}
+  </section>
+
+  {{if .U.PasswordHash}}
+  <section class="card" id="password">
+    <h2>{{$.T "ac.password"}}</h2>
+    <form method="post" action="/account/password" class="form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input type="text" name="username" value="{{.U.Username}}" autocomplete="username" hidden>
+      <label>{{$.T "ac.current"}}<input type="password" name="current_password" autocomplete="current-password" required></label>
+      <label>{{$.T "ac.new"}}<input type="password" name="password" autocomplete="new-password" minlength="12" required><small class="hint">{{$.T "ac.new_hint"}}</small></label>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "ac.change"}}</button></div>
+    </form>
+  </section>
+  {{else}}
+  <section class="card"><h2>{{$.T "ac.password"}}</h2><p class="muted">{{$.T "ac.sso_only"}}</p></section>
+  {{end}}
+
+  <section class="card" id="sessions">
+    <h2>{{$.T "ac.sessions"}}</h2>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{$.T "ac.device"}}</th><th class="hide-sm">IP</th><th class="hide-sm">{{$.T "ac.since"}}</th><th></th></tr></thead>
+      <tbody>
+      {{range .Sessions}}
+        <tr>
+          <td class="small">{{trunc .UserAgent 70}}{{if eq .ID $.Data.CurrentSID}} <span class="pill pill-violet">{{$.T "ac.this"}}</span>{{end}}</td>
+          <td class="hide-sm mono small">{{.IP}}</td>
+          <td class="hide-sm small muted">{{time .CreatedAt}}</td>
+          <td>{{if ne .ID $.Data.CurrentSID}}<form method="post" action="/account/sessions/{{.ID}}/revoke" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm">{{$.T "ac.end"}}</button></form>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    <form method="post" action="/logout-all" class="inline-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-danger">{{$.T "nav.logout_all"}}</button></form>
+  </section>
+
+  <section class="card" id="tokens">
+    <h2>{{$.T "tk.title"}}</h2>
+    <p class="muted small">{{$.T "tk.lead"}} <a href="/api/docs">{{$.T "tk.docs"}}</a></p>
+    {{template "token-table" dict "P" $ "Tokens" .Tokens}}
+    <form method="post" action="/account/tokens" class="inline-form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input name="name" placeholder="{{$.T "tk.name_ph"}}" aria-label="{{$.T "tk.name"}}" required maxlength="100">
+      <select name="role" aria-label="{{$.T "us.role"}}">{{range .Roles}}<option value="{{.}}">{{$.T (printf "role.%s" .)}}</option>{{end}}</select>
+      <select name="days" aria-label="{{$.T "tk.expires"}}">
+        <option value="30">{{$.T "tk.days" 30}}</option><option value="90" selected>{{$.T "tk.days" 90}}</option><option value="365">{{$.T "tk.days" 365}}</option><option value="0">{{$.T "tk.never"}}</option>
+      </select>
+      <button class="btn btn-primary">{{$.T "tk.create"}}</button>
+    </form>
+  </section>
+</div>
+{{end}}
+{{end}}
+
+{{define "reauth"}}{{if .U.PasswordHash}}<input type="password" name="current_password" autocomplete="current-password" placeholder="{{.P.T "ac.current"}}" aria-label="{{.P.T "ac.current"}}" required>{{else}}<input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="{{.P.T "mfa.code"}}" aria-label="{{.P.T "mfa.code"}}" required>{{end}}{{end}}

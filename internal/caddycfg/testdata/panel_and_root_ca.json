@@ -1,0 +1,202 @@
+{
+  "admin": {
+    "config": {
+      "persist": true
+    },
+    "listen": "unix//run/caddy/admin.sock|0660"
+  },
+  "apps": {
+    "http": {
+      "http_port": 80,
+      "https_port": 443,
+      "servers": {
+        "http": {
+          "@id": "server-http",
+          "listen": [
+            ":80"
+          ],
+          "routes": [
+            {
+              "@id": "route-printer",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "printer:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "printer.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "@id": "route-root-ca",
+              "handle": [
+                {
+                  "handler": "rewrite",
+                  "uri": "/public/ca{http.request.uri.path}"
+                },
+                {
+                  "handler": "reverse_proxy",
+                  "upstreams": [
+                    {
+                      "dial": "panel:8080"
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "ca.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        },
+        "https": {
+          "@id": "server-https",
+          "listen": [
+            ":443"
+          ],
+          "routes": [
+            {
+              "@id": "route-grafana",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "grafana:3000"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "grafana.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            },
+            {
+              "@id": "route-panel",
+              "handle": [
+                {
+                  "handler": "subroute",
+                  "routes": [
+                    {
+                      "handle": [
+                        {
+                          "body": "Forbidden: LAN only",
+                          "handler": "static_response",
+                          "status_code": 403
+                        }
+                      ],
+                      "match": [
+                        {
+                          "not": [
+                            {
+                              "remote_ip": {
+                                "ranges": [
+                                  "192.168.0.0/16",
+                                  "172.16.0.0/12",
+                                  "10.0.0.0/8",
+                                  "127.0.0.1/8",
+                                  "fd00::/8",
+                                  "::1"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "terminal": true
+                    },
+                    {
+                      "handle": [
+                        {
+                          "handler": "reverse_proxy",
+                          "upstreams": [
+                            {
+                              "dial": "panel:8080"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "match": [
+                {
+                  "host": [
+                    "panel.home.lan"
+                  ]
+                }
+              ],
+              "terminal": true
+            }
+          ]
+        }
+      }
+    },
+    "pki": {
+      "certificate_authorities": {
+        "local": {
+          "install_trust": false,
+          "name": "Berth Local CA"
+        }
+      }
+    },
+    "tls": {
+      "automation": {
+        "policies": [
+          {
+            "@id": "policy-internal-local",
+            "issuers": [
+              {
+                "ca": "local",
+                "module": "internal"
+              }
+            ],
+            "subjects": [
+              "grafana.home.lan",
+              "panel.home.lan"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{{define "title"}}{{.T "oidc.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><a class="back" href="/settings">← {{$.T "nav.settings"}}</a><h1>{{$.T "oidc.title"}}</h1><p class="muted">{{$.T "oidc.lead"}}</p></div></div>
+  {{template "flash" .Flash}}
+  {{template "alert" .}}
+  <form method="post" action="/settings/oidc" class="form">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <section class="card">
+      <label class="check"><input type="checkbox" name="enabled" {{if .C.Enabled}}checked{{end}}><span>{{$.T "oidc.enabled"}}</span></label>
+      <label>{{$.T "oidc.issuer"}}<input name="issuer" type="url" value="{{.C.Issuer}}" placeholder="https://auth.home.lan/application/o/berth/" spellcheck="false"><small class="hint">{{$.T "oidc.issuer_hint"}}</small></label>
+      <div class="field-row">
+        <label class="grow">Client ID<input name="client_id" value="{{.C.ClientID}}" spellcheck="false" autocomplete="off"></label>
+        <label class="grow">Client secret<input name="client_secret" type="password" autocomplete="new-password" placeholder="{{if .HasSec}}{{$.T "oidc.secret_kept"}}{{end}}"></label>
+      </div>
+      {{if .HasSec}}<label class="check"><input type="checkbox" name="clear_secret"><span>{{$.T "oidc.clear_secret"}}</span></label>{{end}}
+      <label>{{$.T "oidc.redirect"}}<div class="copyline"><code>{{.Redirect}}</code><button type="button" class="icon-btn" data-copy="{{.Redirect}}" aria-label="{{$.T "common.copy"}}">{{template "icon" "copy"}}</button></div><small class="hint">{{$.T "oidc.redirect_hint"}}</small></label>
+      <label>{{$.T "oidc.panel_url"}}<input name="panel_url" type="url" value="{{.C.PanelURL}}" placeholder="https://panel.home.lan" spellcheck="false"><small class="hint">{{$.T "oidc.panel_url_hint"}}</small></label>
+      <div class="field-row">
+        <label class="grow">{{$.T "oidc.scopes"}}<input name="scopes" value="{{join .C.Scopes " "}}" spellcheck="false"></label>
+        <label class="grow">{{$.T "oidc.button"}}<input name="button_label" value="{{.C.ButtonLabel}}"></label>
+      </div>
+    </section>
+    <section class="card">
+      <h2>{{$.T "oidc.roles"}}</h2>
+      <p class="muted small">{{$.T "oidc.roles_lead"}}</p>
+      <label>{{$.T "oidc.claim"}}<input name="groups_claim" value="{{.C.GroupsClaim}}" spellcheck="false"></label>
+      <label>{{$.T "oidc.g_admin"}}<input name="admin_groups" value="{{join .C.AdminGroups ", "}}" placeholder="berth-admins" spellcheck="false"></label>
+      <label>{{$.T "oidc.g_editor"}}<input name="editor_groups" value="{{join .C.EditorGroups ", "}}" spellcheck="false"></label>
+      <label>{{$.T "oidc.g_viewer"}}<input name="viewer_groups" value="{{join .C.ViewerGroups ", "}}" spellcheck="false"></label>
+      <label>{{$.T "oidc.default_role"}}<select name="default_role">
+        <option value="" {{if eq .C.DefaultRole ""}}selected{{end}}>{{$.T "oidc.no_access"}}</option>
+        {{range list "viewer" "editor" "admin"}}<option value="{{.}}" {{if eq . $.Data.C.DefaultRole}}selected{{end}}>{{$.T (printf "role.%s" .)}}</option>{{end}}
+      </select></label>
+      <label class="check"><input type="checkbox" name="auto_create" {{if .C.AutoCreate}}checked{{end}}><span>{{$.T "oidc.auto_create"}}<small class="hint">{{$.T "oidc.auto_create_hint"}}</small></span></label>
+    </section>
+    <section class="card">
+      <h2>{{$.T "oidc.trust"}}</h2>
+      <p class="muted small">{{$.T "oidc.trust_lead"}}</p>
+      <label>{{$.T "oidc.extra_ca"}}<textarea name="extra_ca" rows="5" class="mono small" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{.C.ExtraCA}}</textarea></label>
+    </section>
+    <div class="form-actions">
+      <button class="btn" name="test" value="1">{{$.T "oidc.test"}}</button>
+      <span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button>
+    </div>
+  </form>
+</div>
+{{end}}
+{{end}}

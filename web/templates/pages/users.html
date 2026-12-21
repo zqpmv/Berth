@@ -1,0 +1,85 @@
+{{define "title"}}{{.T "us.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head"><div><h1>{{$.T "us.title"}}</h1><p class="muted">{{$.T "us.lead"}}</p></div></div>
+  {{template "flash" .Flash}}
+  {{template "alert" .}}
+
+  <div class="table-wrap">
+  <table class="table" id="users">
+    <thead><tr><th>{{$.T "us.user"}}</th><th>{{$.T "us.role"}}</th><th class="hide-sm">{{$.T "us.signin"}}</th><th class="hide-sm">{{$.T "us.last"}}</th><th>{{$.T "us.actions"}}</th></tr></thead>
+    <tbody>
+    {{range .Users}}{{$u := .}}
+      <tr>
+        <td><b>{{.Username}}</b>{{if eq .ID $.Data.Me}} <span class="pill pill-violet">{{$.T "us.you"}}</span>{{end}}
+          {{if .Disabled}} <span class="pill pill-red">{{$.T "us.disabled"}}</span>{{end}}</td>
+        <td>
+          <form method="post" action="/users/{{.ID}}" class="inline">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="role">
+            <select name="role" aria-label="{{$.T "us.role"}}" data-autosubmit>
+              {{range list "admin" "editor" "viewer"}}<option value="{{.}}" {{if eq . $u.Role}}selected{{end}}>{{$.T (printf "role.%s" .)}}</option>{{end}}
+            </select>
+            <button class="btn btn-sm btn-ghost js-hide">{{$.T "common.save"}}</button>
+          </form>
+        </td>
+        <td class="hide-sm small">
+          {{if .PasswordHash}}<span class="pill pill-gray">{{$.T "us.m_password"}}</span>{{end}}
+          {{if .TOTPEnabled}}<span class="pill pill-green">2FA</span>{{end}}
+          {{if .OIDCSubject}}<span class="pill pill-blue" title="{{.OIDCIssuer}}">SSO</span>{{end}}
+        </td>
+        <td class="hide-sm small muted">{{tptr .LastLogin}}</td>
+        <td>
+          <details class="menu"><summary class="btn btn-sm">{{$.T "us.manage"}}</summary>
+            <div class="menu-body">
+              <form method="post" action="/users/{{.ID}}" class="inline-form">
+                <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="op" value="password">
+                <input type="password" name="password" autocomplete="new-password" placeholder="{{$.T "us.new_password"}}" aria-label="{{$.T "us.new_password"}}" minlength="12">
+                <button class="btn btn-sm">{{$.T "us.set_password"}}</button>
+              </form>
+              <div class="inline-form">
+              {{if .Disabled}}{{template "userop" dict "P" $ "U" . "Op" "enable" "Label" ($.T "us.enable")}}
+              {{else}}{{template "userop" dict "P" $ "U" . "Op" "disable" "Label" ($.T "us.disable") "Confirm" ($.T "us.disable_confirm" .Username)}}{{end}}
+              {{template "userop" dict "P" $ "U" . "Op" "logout" "Label" ($.T "us.logout")}}
+              {{if .TOTPEnabled}}{{template "userop" dict "P" $ "U" . "Op" "reset_2fa" "Label" ($.T "us.reset_2fa") "Confirm" ($.T "us.reset_2fa_confirm" .Username)}}{{end}}
+              {{if .OIDCSubject}}{{template "userop" dict "P" $ "U" . "Op" "unlink_oidc" "Label" ($.T "us.unlink")}}{{end}}
+              {{if ne .ID $.Data.Me}}{{template "userop" dict "P" $ "U" . "Op" "delete" "Label" ($.T "common.delete") "Confirm" ($.T "us.delete_confirm" .Username) "Danger" true}}{{end}}
+              </div>
+            </div>
+          </details>
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+  </div>
+
+  <section class="card">
+    <h2>{{$.T "us.add"}}</h2>
+    <form method="post" action="/users" class="form" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <div class="field-row">
+        <label class="grow">{{$.T "us.user"}}<input name="username" value="{{.New.Username}}" required pattern="[A-Za-z0-9._\-]{3,64}" spellcheck="false" autocapitalize="off"></label>
+        <label>{{$.T "us.role"}}<select name="role">{{range list "viewer" "editor" "admin"}}<option value="{{.}}" {{if eq . $.Data.New.Role}}selected{{end}}>{{$.T (printf "role.%s" .)}}</option>{{end}}</select></label>
+      </div>
+      <label>{{$.T "us.password"}}<input type="password" name="password" autocomplete="new-password" minlength="12"><small class="hint">{{$.T "us.password_hint"}}</small></label>
+      <label class="check"><input type="checkbox" name="sso_only"><span>{{$.T "us.sso_only"}}<small class="hint">{{$.T "us.sso_only_hint"}}</small></span></label>
+      <dl class="kv compact">
+        <dt>{{$.T "role.admin"}}</dt><dd>{{$.T "role.admin_d"}}</dd>
+        <dt>{{$.T "role.editor"}}</dt><dd>{{$.T "role.editor_d"}}</dd>
+        <dt>{{$.T "role.viewer"}}</dt><dd>{{$.T "role.viewer_d"}}</dd>
+      </dl>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "us.add"}}</button></div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "tk.all"}}</h2>
+    {{template "token-table" dict "P" $ "Tokens" .Tokens "Owner" true}}
+  </section>
+</div>
+{{end}}
+{{end}}
+
+{{define "userop"}}<form method="post" action="/users/{{.U.ID}}" class="inline"{{if .Confirm}} data-confirm="{{.Confirm}}"{{end}}><input type="hidden" name="_csrf" value="{{.P.CSRF}}"><input type="hidden" name="op" value="{{.Op}}"><button class="btn btn-sm{{if .Danger}} btn-danger{{end}}">{{.Label}}</button></form>{{end}}
+

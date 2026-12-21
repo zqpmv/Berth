@@ -1,0 +1,14 @@
+# Optional: give the panel write access to Docker.
+#   docker compose -f docker-compose.yml -f docker-compose.write.yml up -d
+# Enables the "Attach to network caddy" button and reading /proc/net/tcp
+# inside containers (docker exec) to find ports that are not EXPOSEd.
+# Write access to Docker is equivalent to root on the host — enable it only
+# if you need these two features.
+services:
+  docker-socket-proxy:
+    environment:
+      POST: 1
+      EXEC: 1
+  panel:
+    environment:
+      DOCKER_WRITE: "true"

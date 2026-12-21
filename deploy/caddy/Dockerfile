@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+# Caddy built with xcaddy. Add DNS providers for DNS-01 via DNS_MODULES,
+# e.g. --build-arg DNS_MODULES="github.com/caddy-dns/cloudflare".
+ARG CADDY_VERSION=2.11
+FROM caddy:${CADDY_VERSION}-builder AS builder
+ARG DNS_MODULES=""
+RUN set -e; args=""; for m in $DNS_MODULES; do args="$args --with $m"; done; \
+    xcaddy build $args --output /usr/bin/caddy
+
+FROM caddy:${CADDY_VERSION}-alpine
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+COPY initial.json /etc/caddy/initial.json
+COPY entrypoint.sh /entrypoint.sh
+# Runs as 65532 (same uid as the panel, so the admin socket is shared by
+# file permissions only). Ports 80/443 are opened via the
+# net.ipv4.ip_unprivileged_port_start sysctl set in docker-compose.yml.
+# The builder sets cap_net_bind_service on the binary; with cap_drop: ALL and
+# no-new-privileges the kernel then refuses to exec it ("Operation not
+# permitted"). Ports are opened by the sysctl instead, so drop the file caps.
+RUN setcap -r /usr/bin/caddy \
+ && chmod 0755 /entrypoint.sh \
+ && mkdir -p /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy \
+ && chown -R 65532:65532 /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy
+USER 65532:65532
+ENTRYPOINT ["/entrypoint.sh"]

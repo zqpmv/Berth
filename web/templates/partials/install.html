@@ -1,0 +1,72 @@
+{{define "install-steps"}}
+<div class="tabs" data-tabs>
+  <div class="tablist" role="tablist">
+    <button role="tab" type="button" data-tab="win" aria-selected="true">Windows</button>
+    <button role="tab" type="button" data-tab="mac">macOS</button>
+    <button role="tab" type="button" data-tab="deb">Debian / Ubuntu</button>
+    <button role="tab" type="button" data-tab="fed">Fedora</button>
+    <button role="tab" type="button" data-tab="android">Android</button>
+    <button role="tab" type="button" data-tab="ios">iOS / iPadOS</button>
+    <button role="tab" type="button" data-tab="ff">Firefox</button>
+  </div>
+{{if eq .Lang "ru"}}
+  <div role="tabpanel" data-panel="win"><ol>
+    <li>Скачайте <b>DER (.cer)</b> или PEM и откройте файл двойным щелчком.</li>
+    <li>«Установить сертификат» → «Локальный компьютер» → «Поместить все сертификаты в следующее хранилище» → <b>Доверенные корневые центры сертификации</b>.</li>
+    <li>Или в PowerShell от администратора: <code>Import-Certificate -FilePath .\berth-root.cer -CertStoreLocation Cert:\LocalMachine\Root</code></li>
+    <li>Перезапустите браузер.</li></ol></div>
+  <div role="tabpanel" data-panel="mac" hidden><ol>
+    <li>Скачайте <b>профиль iOS/macOS</b> или PEM.</li>
+    <li>Для профиля: «Системные настройки» → «Основные» → «Профили» → установить.</li>
+    <li>Для PEM: <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain berth-root.crt</code></li></ol></div>
+  <div role="tabpanel" data-panel="deb" hidden><ol>
+    <li><code>sudo cp berth-root.crt /usr/local/share/ca-certificates/berth-root.crt</code></li>
+    <li><code>sudo update-ca-certificates</code></li>
+    <li>Chrome/Chromium используют системное хранилище; Firefox — см. вкладку Firefox.</li></ol></div>
+  <div role="tabpanel" data-panel="fed" hidden><ol>
+    <li><code>sudo cp berth-root.crt /etc/pki/ca-trust/source/anchors/</code></li>
+    <li><code>sudo update-ca-trust</code></li></ol></div>
+  <div role="tabpanel" data-panel="android" hidden><ol>
+    <li>Скачайте <b>PEM (.crt)</b> на телефон.</li>
+    <li>«Настройки» → «Безопасность» → «Шифрование и учётные данные» → «Установить сертификат» → <b>Сертификат ЦС</b>.</li>
+    <li>Приложения, которые не доверяют пользовательским ЦС, могут продолжать ругаться — это ограничение Android.</li></ol></div>
+  <div role="tabpanel" data-panel="ios" hidden><ol>
+    <li>Откройте эту страницу в Safari и скачайте <b>профиль iOS/macOS</b>.</li>
+    <li>«Настройки» → «Профиль загружен» → «Установить».</li>
+    <li>Обязательно: «Настройки» → «Основные» → «Об этом устройстве» → «Доверие сертификатам» → включите полный доверие для корня.</li></ol></div>
+  <div role="tabpanel" data-panel="ff" hidden><ol>
+    <li>Firefox использует своё хранилище: «Настройки» → «Приватность и защита» → «Сертификаты» → «Просмотр сертификатов» → «Центры сертификации» → «Импортировать».</li>
+    <li>Отметьте «Доверять при идентификации веб-сайтов».</li>
+    <li>Либо включите <code>security.enterprise_roots.enabled</code> в <code>about:config</code>, чтобы Firefox брал системные корни (Windows, macOS).</li></ol></div>
+{{else}}
+  <div role="tabpanel" data-panel="win"><ol>
+    <li>Download <b>DER (.cer)</b> or PEM and double-click it.</li>
+    <li>“Install Certificate” → “Local Machine” → “Place all certificates in the following store” → <b>Trusted Root Certification Authorities</b>.</li>
+    <li>Or in an elevated PowerShell: <code>Import-Certificate -FilePath .\berth-root.cer -CertStoreLocation Cert:\LocalMachine\Root</code></li>
+    <li>Restart the browser.</li></ol></div>
+  <div role="tabpanel" data-panel="mac" hidden><ol>
+    <li>Download the <b>iOS/macOS profile</b> or PEM.</li>
+    <li>Profile: System Settings → General → Profiles → Install.</li>
+    <li>PEM: <code>sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain berth-root.crt</code></li></ol></div>
+  <div role="tabpanel" data-panel="deb" hidden><ol>
+    <li><code>sudo cp berth-root.crt /usr/local/share/ca-certificates/berth-root.crt</code></li>
+    <li><code>sudo update-ca-certificates</code></li>
+    <li>Chrome/Chromium use the system store; for Firefox see its tab.</li></ol></div>
+  <div role="tabpanel" data-panel="fed" hidden><ol>
+    <li><code>sudo cp berth-root.crt /etc/pki/ca-trust/source/anchors/</code></li>
+    <li><code>sudo update-ca-trust</code></li></ol></div>
+  <div role="tabpanel" data-panel="android" hidden><ol>
+    <li>Download <b>PEM (.crt)</b> to the phone.</li>
+    <li>Settings → Security → Encryption &amp; credentials → Install a certificate → <b>CA certificate</b>.</li>
+    <li>Apps that do not trust user CAs may still complain — that is an Android limitation.</li></ol></div>
+  <div role="tabpanel" data-panel="ios" hidden><ol>
+    <li>Open this page in Safari and download the <b>iOS/macOS profile</b>.</li>
+    <li>Settings → Profile Downloaded → Install.</li>
+    <li>Required: Settings → General → About → Certificate Trust Settings → enable full trust for the root.</li></ol></div>
+  <div role="tabpanel" data-panel="ff" hidden><ol>
+    <li>Firefox has its own store: Settings → Privacy &amp; Security → Certificates → View Certificates → Authorities → Import.</li>
+    <li>Tick “Trust this CA to identify websites”.</li>
+    <li>Or set <code>security.enterprise_roots.enabled</code> in <code>about:config</code> to use system roots (Windows, macOS).</li></ol></div>
+{{end}}
+</div>
+{{end}}

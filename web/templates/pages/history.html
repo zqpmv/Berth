@@ -1,0 +1,24 @@
+{{define "title"}}{{.T "hi.title"}}{{end}}
+{{define "content"}}
+<div class="page">
+  <div class="page-head"><div><h1>{{.T "hi.title"}}</h1></div></div>
+  {{with .Data}}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{$.T "hi.version"}}</th><th>{{$.T "hi.when"}}</th><th>{{$.T "hi.who"}}</th><th>{{$.T "hi.comment"}}</th><th>{{$.T "common.status"}}</th></tr></thead>
+    <tbody>
+    {{range .Versions}}
+      <tr>
+        <td><a href="/history/{{.ID}}"><b>#{{.ID}}</b></a> {{if eq .ID $.Data.Current}}<span class="pill pill-violet">{{$.T "hi.current"}}</span>{{end}}</td>
+        <td class="nowrap">{{time .CreatedAt}}</td>
+        <td>{{.Username}}</td>
+        <td>{{.Comment}}{{if .Error}}<div class="cell-warn small">{{.Error}}</div>{{end}}</td>
+        <td>{{if eq .Status "applied"}}<span class="pill pill-green">{{$.T "hi.applied"}}</span>{{else}}<span class="pill pill-red">{{$.T "hi.failed"}}</span>{{end}}</td>
+      </tr>
+    {{else}}<tr><td colspan="5" class="muted">—</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+  {{end}}
+</div>
+{{end}}

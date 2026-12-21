@@ -1,0 +1,198 @@
+{{define "title"}}{{.T "sv.title"}}{{end}}
+{{define "srvconf"}}{{/* .P page, .C ServerConf, .X prefix, .HTTPS bool */}}{{$c := .C}}{{$x := .X}}
+<fieldset><legend>listener_wrappers · proxy_protocol {{template "docs" dict "Base" .P.DocsBase "Path" "caddyfile/options#listener-wrappers"}}</legend>
+  <label class="check"><input type="checkbox" name="{{$x}}proxy_protocol" {{if $c.ProxyProtocol}}checked{{end}}><span>{{.P.T "sv.pp"}}<small class="hint">{{.P.T "sv.pp_hint"}}</small></span></label>
+  <div data-when="{{$x}}proxy_protocol=on">
+  <div class="field-row">
+    <label>timeout<input name="{{$x}}pp_timeout" value="{{$c.ProxyProtocolTimeout}}" placeholder="5s"></label>
+    <label class="grow">allow<input name="{{$x}}pp_allow" class="mono" value="{{join $c.ProxyProtocolAllow " "}}" placeholder="10.0.0.0/8"></label>
+    <label class="grow">deny<input name="{{$x}}pp_deny" class="mono" value="{{join $c.ProxyProtocolDeny " "}}"></label>
+    <label>fallback_policy<select name="{{$x}}pp_policy"><option value="">—</option>{{range ppPolicies}}<option {{if eq . $c.ProxyProtocolPolicy}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  </div></div>
+</fieldset>
+<fieldset><legend>timeouts {{template "docs" dict "Base" .P.DocsBase "Path" "caddyfile/options#timeouts"}}</legend>
+  <div class="field-row">
+    <label>read_body<input name="{{$x}}read_body" value="{{$c.ReadBody}}" placeholder="—"></label>
+    <label>read_header<input name="{{$x}}read_header" value="{{$c.ReadHeader}}" placeholder="—"></label>
+    <label>write<input name="{{$x}}write" value="{{$c.Write}}" placeholder="—"></label>
+    <label>idle<input name="{{$x}}idle" value="{{$c.Idle}}" placeholder="5m"></label>
+  </div>
+  <div class="field-row">
+    <label>keepalive_interval<input name="{{$x}}ka_interval" value="{{$c.KeepaliveInterval}}" placeholder="15s"></label>
+    <label>keepalive_idle<input name="{{$x}}ka_idle" value="{{$c.KeepaliveIdle}}"></label>
+    <label>keepalive_count<input type="number" min="0" name="{{$x}}ka_count" value="{{if $c.KeepaliveCount}}{{$c.KeepaliveCount}}{{end}}"></label>
+  </div>
+</fieldset>
+<fieldset><legend>{{.P.T "sv.client_ip"}} {{template "docs" dict "Base" .P.DocsBase "Path" "caddyfile/options#trusted-proxies"}}</legend>
+  <label>trusted_proxies static<input name="{{$x}}trusted" class="mono" value="{{join $c.TrustedProxies " "}}" placeholder="private_ranges 100.64.0.0/10"></label>
+  <label>client_ip_headers<input name="{{$x}}client_ip_headers" class="mono" value="{{join $c.ClientIPHeaders " "}}" placeholder="X-Forwarded-For X-Real-IP"></label>
+  <div class="inline-checks">
+    <label class="check tight"><input type="checkbox" name="{{$x}}trusted_strict" {{if $c.TrustedStrict}}checked{{end}}><span>trusted_proxies_strict</span></label>
+    <label class="check tight"><input type="checkbox" name="{{$x}}trusted_unix" {{if $c.TrustedUnix}}checked{{end}}><span>trusted_proxies_unix</span></label>
+  </div>
+</fieldset>
+<fieldset><legend>{{.P.T "sv.protocols"}} {{template "docs" dict "Base" .P.DocsBase "Path" "caddyfile/options#protocols"}}</legend>
+  <div class="inline-checks">{{range protocols}}<label class="check tight"><input type="checkbox" name="{{$x}}protocols" value="{{.}}" {{if has $c.Protocols .}}checked{{end}}><span>{{.}}</span></label>{{end}}</div>
+  <small class="hint">{{.P.T "sv.protocols_hint"}}</small>
+  <div class="field-row">
+    <label>max_header_size<input name="{{$x}}max_header_size" value="{{$c.MaxHeaderSize}}" placeholder="1MB"></label>
+    {{if .HTTPS}}<label>strict_sni_host<select name="{{$x}}strict_sni"><option value="">—</option><option {{if eq $c.StrictSNIHost "on"}}selected{{end}}>on</option><option {{if eq $c.StrictSNIHost "insecure_off"}}selected{{end}}>insecure_off</option></select></label>{{end}}
+  </div>
+  <div class="inline-checks">
+    {{if .HTTPS}}<label class="check tight"><input type="checkbox" name="{{$x}}zero_rtt_off" {{if $c.ZeroRTTOff}}checked{{end}}><span>0rtt off</span></label>{{end}}
+    <label class="check tight"><input type="checkbox" name="{{$x}}full_duplex" {{if $c.EnableFullDuplex}}checked{{end}}><span>enable_full_duplex</span></label>
+    <label class="check tight"><input type="checkbox" name="{{$x}}log_credentials" {{if $c.LogCredentials}}checked{{end}}><span>log_credentials</span></label>
+    <label class="check tight"><input type="checkbox" name="{{$x}}trace" {{if $c.Trace}}checked{{end}}><span>trace</span></label>
+  </div>
+</fieldset>
+{{end}}
+
+{{define "logfields"}}{{/* .P page, .L NamedLog, .X prefix, .Named bool */}}{{$l := .L}}{{$x := .X}}
+<div class="field-row">
+  {{if .Named}}<label>{{.P.T "sv.log_name"}}<input name="{{$x}}name" value="{{$l.Name}}" class="mono" placeholder="errors" pattern="[a-z][a-z0-9_]*"></label>{{end}}
+  <label>output<select name="{{$x}}output"><option value="">{{if .Named}}stderr{{else}}{{.P.T "sv.default"}}{{end}}</option>{{range logOutputs}}<option {{if eq . $l.Output}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label class="grow" data-when="{{$x}}output=file">{{.P.T "sv.log_file"}}<input name="{{$x}}file" value="{{$l.File}}" class="mono" placeholder="errors.log"></label>
+  <label>format<select name="{{$x}}format"><option value="">{{.P.T "sv.default"}}</option>{{range logFormats}}<option {{if eq . $l.Format}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>level<select name="{{$x}}level"><option value="">{{.P.T "sv.default"}}</option>{{range logLevels}}<option {{if eq . $l.Level}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+</div>
+<div class="field-row" data-when="{{$x}}output=file">
+  <label>roll_size, MiB<input type="number" min="0" name="{{$x}}roll_size" value="{{if $l.Roll.SizeMB}}{{$l.Roll.SizeMB}}{{end}}" placeholder="100"></label>
+  <label>roll_keep<input type="number" min="0" name="{{$x}}roll_keep" value="{{if $l.Roll.Keep}}{{$l.Roll.Keep}}{{end}}" placeholder="10"></label>
+  <label>roll_keep_for, {{.P.T "sv.days"}}<input type="number" min="0" name="{{$x}}roll_days" value="{{if $l.Roll.KeepDays}}{{$l.Roll.KeepDays}}{{end}}" placeholder="90"></label>
+</div>
+<div class="field-row">
+  <label class="grow">include<input name="{{$x}}include" value="{{join $l.Incl " "}}" class="mono" placeholder="http.handlers.reverse_proxy"></label>
+  <label class="grow">exclude<input name="{{$x}}exclude" value="{{join $l.Excl " "}}" class="mono" placeholder="http.log.access"></label>
+</div>
+{{end}}
+
+{{define "content"}}{{$d := .Data}}{{$o := $d.O}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "sv.title"}}</h1><p class="muted">{{$.T "sv.sub"}}</p></div></div>
+  <nav class="subnav" aria-label="{{$.T "sv.title"}}">
+    <a href="#general">{{$.T "sv.general"}}</a><a href="#logs">{{$.T "sv.logs"}}</a><a href="#metrics">{{$.T "sv.metrics"}}</a>
+    <a href="#tls">TLS</a><a href="#servers">{{$.T "sv.servers"}}</a><a href="#errors">{{$.T "sv.errors"}}</a><a href="#managed">{{$.T "sv.managed"}}</a>
+  </nav>
+  {{if $d.Saved}}{{template "flash" ($.T "common.saved_applied")}}{{end}}
+  {{if $d.Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{$d.Error}}
+    {{if $d.Fragment}}<details class="frag-err"><summary>{{$.T "ad.checked_text"}}</summary><pre class="code">{{$d.Fragment}}</pre></details>{{end}}</div></div>{{end}}
+<form method="post" action="/server" class="form" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+
+  <section class="card" id="general">
+    <h2>{{$.T "sv.general"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#general-options"}}</h2>
+    <label class="check"><input type="checkbox" name="debug" {{if $o.Debug}}checked{{end}}><span>debug<small class="hint">{{$.T "sv.debug_hint"}}</small></span></label>
+    <div class="field-row">
+      <label class="grow">default_bind {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#default-bind"}}<input name="default_bind" class="mono" value="{{join $o.DefaultBind " "}}" placeholder="0.0.0.0 [::]"><small class="hint">{{$.T "sv.bind_hint"}}</small></label>
+      <label>grace_period<input name="grace_period" value="{{$o.GracePeriod}}" placeholder="—"></label>
+      <label>shutdown_delay<input name="shutdown_delay" value="{{$o.ShutdownDelay}}" placeholder="—"></label>
+    </div>
+    <label>auto_https {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https"}}
+      <select name="auto_https"><option value="">{{$.T "sv.auto_on"}}</option>{{range autoHTTPS}}<option value="{{.}}" {{if eq . $o.AutoHTTPS}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+    <ul class="hint compact-list">
+      <li><code>off</code> — {{$.T "sv.ah_off"}}</li>
+      <li><code>disable_redirects</code> — {{$.T "sv.ah_redirects"}}</li>
+      <li><code>ignore_loaded_certs</code> — {{$.T "sv.ah_ignore"}}</li>
+      <li><code>disable_certs</code> — {{$.T "sv.ah_certs"}}</li>
+    </ul>
+    <label>order {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#order"}}<textarea name="order" rows="2" class="mono" spellcheck="false" placeholder="rate_limit before basic_auth">{{join $o.Order "\n"}}</textarea>
+      <small class="hint">{{$.T "sv.order_hint"}}</small></label>
+  </section>
+
+  <section class="card" id="logs">
+    <h2>{{$.T "sv.logs"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#log"}}</h2>
+    {{if not $d.LogDir}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "sv.no_log_dir"}}</div></div>
+    {{else}}<p class="hint">{{$.T "sv.log_dir" $d.LogDir}}</p>{{end}}
+    <h3>{{$.T "sv.default_log"}}</h3>
+    {{template "logfields" dict "P" $ "L" $o.DefaultLog "X" "dl_" "Named" false}}
+    <h3>{{$.T "sv.named_logs"}}</h3>
+    {{range $i, $l := $d.Logs}}<div class="sub-card">{{template "logfields" dict "P" $ "L" $l "X" (printf "log_%d_" $i) "Named" true}}</div>{{end}}
+    <p class="hint">{{$.T "sv.named_hint"}}</p>
+  </section>
+
+  <section class="card" id="metrics">
+    <h2>{{$.T "sv.metrics"}} {{template "docs" dict "Base" $.DocsBase "Path" "metrics"}}</h2>
+    <label class="check"><input type="checkbox" name="metrics" {{if $o.Metrics}}checked{{end}}><span>metrics<small class="hint">{{$.T "sv.metrics_hint"}}</small></span></label>
+    <div class="inline-checks">
+      <label class="check tight"><input type="checkbox" name="metrics_per_host" {{if $o.MetricsPerHost}}checked{{end}}><span>per_host</span></label>
+      <label class="check tight"><input type="checkbox" name="metrics_catchall" {{if $o.MetricsCatchall}}checked{{end}}><span>observe_catchall_hosts</span></label>
+      <label class="check tight"><input type="checkbox" name="metrics_otlp" {{if $o.MetricsOTLP}}checked{{end}}><span>otlp</span></label>
+    </div>
+    <p class="hint">{{$.T "sv.otlp_hint"}}</p>
+    <p class="hint">{{$.T "sv.prom_hint"}}</p>
+  </section>
+
+  <section class="card" id="tls">
+    <h2>TLS {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#tls-options"}}</h2>
+    <div class="field-row">
+      <label>renew_interval<input name="renew_interval" value="{{$o.RenewInterval}}" placeholder="10m"></label>
+      <label>renewal_window_ratio<input name="renewal_window_ratio" value="{{$o.RenewalWindowRatio}}" placeholder="0.33"></label>
+      <label>storage_clean_interval<input name="storage_clean_interval" value="{{$o.StorageCleanInterval}}" placeholder="24h"></label>
+    </div>
+    <div class="field-row">
+      <label>ocsp_interval<input name="ocsp_interval" value="{{$o.OCSPInterval}}" placeholder="1h"></label>
+      <label class="check"><input type="checkbox" name="ocsp_off" {{if $o.OCSPStaplingOff}}checked{{end}}><span>ocsp_stapling off<small class="hint">{{$.T "sv.ocsp_hint"}}</small></span></label>
+    </div>
+    <div class="field-row">
+      <label class="grow">default_sni<input name="default_sni" class="mono" value="{{$o.DefaultSNI}}"></label>
+      <label class="grow">fallback_sni<input name="fallback_sni" class="mono" value="{{$o.FallbackSNI}}"></label>
+    </div>
+    <div class="field-row">
+      <label>key_type<select name="key_type"><option value="">{{$.T "sv.default"}}</option>{{range keyTypes}}<option {{if eq . $o.KeyType}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <label>cert_lifetime<input name="cert_lifetime" value="{{$o.CertLifetime}}" placeholder="—"><small class="hint">{{$.T "sv.acme_only"}}</small></label>
+      <label class="grow">tls_resolvers<input name="tls_resolvers" class="mono" value="{{join $o.TLSResolvers " "}}" placeholder="1.1.1.1 9.9.9.9"></label>
+    </div>
+    <fieldset><legend>preferred_chains <small class="hint">{{$.T "sv.acme_only"}}</small></legend>
+      <label class="check tight"><input type="checkbox" name="preferred_smallest" {{if $o.PreferredSmallest}}checked{{end}}><span>smallest</span></label>
+      <div class="field-row">
+        <label class="grow">root_common_name<textarea name="preferred_root_cn" rows="2">{{join $o.PreferredRootCN "\n"}}</textarea></label>
+        <label class="grow">any_common_name<textarea name="preferred_any_cn" rows="2">{{join $o.PreferredAnyCN "\n"}}</textarea></label>
+      </div>
+    </fieldset>
+    <label>ech {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#ech"}}<input name="ech" class="mono" value="{{join $o.ECH " "}}" placeholder="ech.example.com"><small class="hint">{{$.T "sv.ech_hint"}}</small></label>
+  </section>
+
+  <section class="card" id="servers">
+    <h2>{{$.T "sv.servers"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#server-options"}}</h2>
+    <details open><summary><b>HTTPS :{{$d.HTTPSPort}}</b></summary>{{template "srvconf" dict "P" $ "C" $o.HTTPS "X" "https_" "HTTPS" true}}</details>
+    <details><summary><b>HTTP :{{$d.HTTPPort}}</b></summary>{{template "srvconf" dict "P" $ "C" $o.HTTP "X" "http_" "HTTPS" false}}</details>
+    <p class="hint">{{$.T "sv.ports_hint"}} <a href="/settings">{{$.T "nav.settings"}} →</a></p>
+  </section>
+
+  <section class="card" id="errors">
+    <h2>{{$.T "sv.errors"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/handle_errors"}}</h2>
+    {{range $i, $e := $d.ErrorPages}}
+    <div class="sub-card">
+      <label>{{$.T "ad.codes"}}<input name="ep_codes_{{$i}}" value="{{$e.Codes}}" placeholder="404 / 502 503 504 / 5xx" class="mono"></label>
+      <label>HTML<textarea name="ep_html_{{$i}}" rows="4" class="mono" spellcheck="false" placeholder="<h1>{err.status_code}</h1>">{{$e.HTML}}</textarea></label>
+    </div>
+    {{end}}
+    <p class="hint">{{$.T "sv.errors_hint"}}</p>
+  </section>
+
+  <div class="form-actions sticky-actions">
+    <button class="btn" name="preview" value="1">{{$.T "common.preview"}}</button>
+    <span class="spacer"></span>
+    <button class="btn btn-primary">{{$.T "common.save"}}</button>
+  </div>
+</form>
+  {{with $d.Preview}}{{template "preview" dict "P" $ "V" .}}{{end}}
+
+  <section class="card" id="managed">
+    <h2>{{$.T "sv.managed"}}</h2>
+    <p class="hint">{{$.T "sv.managed_hint"}}</p>
+    <dl class="kv">
+      <dt>admin</dt><dd class="mono">{{$d.Admin}}</dd>
+      <dt>persist_config</dt><dd class="mono">on (autosave.json)</dd>
+      <dt>storage</dt><dd class="mono">file_system /data</dd>
+      <dt>events {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#event-options"}}</dt>
+      <dd>{{if $d.EventsMods}}{{$.T "sv.events_mods"}} <code>{{join $d.EventsMods ", "}}</code> — <a href="/settings/raw">{{$.T "ra.title"}} →</a>{{else}}<span class="muted">{{$.T "sv.events_none"}}</span>{{end}}</dd>
+    </dl>
+  </section>
+
+  <details class="card caddyfile">
+    <summary>{{$.T "st.as_caddyfile"}}</summary>
+    <pre class="code">{{$d.Caddyfile}}</pre>
+  </details>
+</div>
+{{end}}

@@ -1,0 +1,18 @@
+{{define "title"}}{{.T "login.title"}}{{end}}
+{{define "content"}}
+<h1>{{.T "login.title"}}</h1>
+{{template "alert" .}}
+<form method="post" action="/login" class="form">
+  <label>{{.T "login.username"}}
+    <input name="username" required autocomplete="username" value="{{with .Data}}{{index . "Username"}}{{end}}" autofocus>
+  </label>
+  <label>{{.T "login.password"}}
+    <input type="password" name="password" required autocomplete="current-password">
+  </label>
+  <button class="btn btn-primary btn-block">{{.T "login.submit"}}</button>
+</form>
+{{with .Data}}{{with index . "SSO"}}
+<div class="login-or"><span>{{$.T "login.or"}}</span></div>
+<a class="btn btn-block" href="/auth/oidc/start">{{template "icon" "lock"}} {{$.T "login.sso" .}}</a>
+{{end}}{{end}}
+{{end}}

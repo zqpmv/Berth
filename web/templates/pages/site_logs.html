@@ -1,0 +1,42 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "st.tab_logs"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$l := $d.Site.Opts.Log}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+{{if not $d.LogDir}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "sv.no_log_dir"}}</div></div>{{end}}
+<form method="post" action="/sites/{{$d.Site.ID}}/logs" class="form">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+  <section class="card">
+    <h2>{{$.T "lg.access"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/log"}}</h2>
+    <label class="check"><input type="checkbox" name="log_enabled" {{if $l.Enabled}}checked{{end}}><span>{{$.T "lg.enable"}}<small class="hint">{{$.T "lg.enable_hint"}}</small></span></label>
+    <div data-when="log_enabled=on">
+    <div class="field-row">
+      <label>format<select name="log_format"><option value="">json</option><option {{if eq $l.Format "console"}}selected{{end}}>console</option></select><small class="hint">{{$.T "lg.format_hint"}}</small></label>
+      <label>roll_size, MiB<input type="number" min="0" name="roll_size" value="{{if $l.Roll.SizeMB}}{{$l.Roll.SizeMB}}{{end}}" placeholder="100"></label>
+      <label>roll_keep<input type="number" min="0" name="roll_keep" value="{{if $l.Roll.Keep}}{{$l.Roll.Keep}}{{end}}" placeholder="10"></label>
+      <label>roll_keep_for, {{$.T "sv.days"}}<input type="number" min="0" name="roll_days" value="{{if $l.Roll.KeepDays}}{{$l.Roll.KeepDays}}{{end}}" placeholder="90"></label>
+    </div>
+    <label>{{$.T "lg.skip"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/log_skip"}}<input name="skip_paths" class="mono" value="{{join $l.SkipPaths " "}}" placeholder="/health /metrics"></label>
+    <fieldset><legend>{{$.T "lg.filters"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/log#filter"}}</legend>
+      <table class="cond-table">
+        <thead><tr><th>{{$.T "lg.field"}}</th><th>{{$.T "lg.op"}}</th><th>{{$.T "lg.value"}}</th></tr></thead>
+        <tbody>{{range $i, $f := $d.Filters}}<tr>
+          <td><input name="lf_field_{{$i}}" class="mono" value="{{$f.Field}}" placeholder="request>headers>Authorization" aria-label="{{$.T "lg.field"}}"></td>
+          <td><select name="lf_op_{{$i}}" aria-label="{{$.T "lg.op"}}"><option value="">—</option>{{range filterOps}}<option {{if eq . $f.Op}}selected{{end}}>{{.}}</option>{{end}}</select></td>
+          <td><input name="lf_value_{{$i}}" class="mono" value="{{$f.Value}}" placeholder="24 64" aria-label="{{$.T "lg.value"}}"></td>
+        </tr>{{end}}</tbody>
+      </table>
+      <small class="hint">{{$.T "lg.filters_hint"}}</small>
+    </fieldset>
+    </div>
+  </section>
+  {{if $.Can "editor"}}<div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>{{end}}
+</form>
+{{if $l.Enabled}}
+<section class="card">
+  <div class="card-head"><h2>{{$.T "lg.recent"}}</h2><a class="btn btn-sm" href="/logs?site={{$d.Site.ID}}">{{$.T "lg.open_all"}} →</a></div>
+  {{if $d.ReadErr}}<p class="muted">{{$d.ReadErr}}</p>{{end}}
+  {{if $d.Entries}}{{template "access-table" dict "P" $ "Rows" $d.Entries "Site" false}}{{else}}<p class="muted">{{$.T "lg.empty"}}</p>{{end}}
+</section>
+{{end}}
+</div>
+{{end}}

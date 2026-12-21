@@ -1,0 +1,23 @@
+{{define "title"}}{{.T "au.title"}}{{end}}
+{{define "content"}}
+<div class="page">
+  <div class="page-head"><div><h1>{{.T "au.title"}}</h1></div></div>
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>{{.T "au.when"}}</th><th>{{.T "au.who"}}</th><th class="hide-sm">{{.T "au.ip"}}</th><th>{{.T "au.action"}}</th><th>{{.T "au.target"}}</th><th class="hide-sm">{{.T "au.details"}}</th></tr></thead>
+    <tbody>
+    {{range .Data}}
+      <tr>
+        <td class="nowrap">{{time .TS}}</td>
+        <td>{{.Username}}</td>
+        <td class="hide-sm mono small">{{.IP}}</td>
+        <td><span class="pill {{if or (eq .Action "config.apply_failed") (eq .Action "login.failed")}}pill-red{{else if eq .Action "config.resync"}}pill-amber{{else}}pill-gray{{end}}">{{.Action}}</span></td>
+        <td>{{.Target}}{{if .VersionID}} <a href="/history/{{.VersionID}}">#{{.VersionID}}</a>{{end}}</td>
+        <td class="hide-sm small muted">{{.Details}}</td>
+      </tr>
+    {{else}}<tr><td colspan="6" class="muted">—</td></tr>{{end}}
+    </tbody>
+  </table>
+  </div>
+</div>
+{{end}}

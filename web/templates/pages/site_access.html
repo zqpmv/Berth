@@ -1,0 +1,68 @@
+{{define "title"}}{{.Data.Site.Name}} · {{.T "st.tab_access"}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$a := $d.Site.Opts.Access}}{{$h := $d.Site.Opts.Headers}}
+<div class="page narrow">
+{{template "tab-head" dict "P" $ "D" $d}}
+<form method="post" action="/sites/{{$d.Site.ID}}/access" class="form" autocomplete="off">
+  <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+
+  <section class="card">
+    <h2>{{$.T "ac.ips"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/matchers#remote-ip"}}</h2>
+    <p class="hint">{{if $d.Site.LANOnly}}{{$.T "ac.lan_on"}}{{else}}{{$.T "ac.lan_off"}}{{end}}</p>
+    <label>{{$.T "ac.allow_ips"}}<input name="allow_ips" class="mono" value="{{join $a.AllowIPs " "}}" placeholder="private_ranges 100.64.0.0/10" spellcheck="false">
+      <small class="hint">{{$.T "ac.allow_ips_hint"}}</small></label>
+  </section>
+
+  <section class="card">
+    <h2>basic_auth {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/basic_auth"}}</h2>
+    {{with $a.BasicAuth}}
+    <fieldset><legend>{{$.T "ac.users"}}</legend>
+      {{range .}}<label class="check"><input type="checkbox" name="keep_{{.Name}}" checked><span class="mono">{{.Name}}</span></label>{{end}}
+      <small class="hint">{{$.T "ac.untick"}}</small>
+    </fieldset>
+    {{end}}
+    <div class="field-row">
+      <label class="grow">{{$.T "ac.user"}}<input name="ba_user" autocomplete="off" spellcheck="false"></label>
+      <label class="grow">{{$.T "ac.password"}}<input name="ba_password" type="password" autocomplete="new-password" minlength="8"></label>
+    </div>
+    <label>{{$.T "ac.realm"}}<input name="realm" value="{{$a.BasicRealm}}" placeholder="restricted"></label>
+    <p class="hint">{{$.T "ac.ba_hint"}}</p>
+  </section>
+
+  <section class="card">
+    <h2>forward_auth {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/forward_auth"}}</h2>
+    {{$cur := ""}}{{with $a.ForwardAuth}}{{$cur = .Preset}}{{end}}
+    <label>{{$.T "ac.fa_preset"}}
+      <select name="fa_preset">
+        <option value="">{{$.T "ac.fa_off"}}</option>
+        {{range $d.FAPresets}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}
+        <option value="custom" {{if eq $cur "custom"}}selected{{end}}>{{$.T "ac.fa_custom"}}</option>
+      </select></label>
+    <div data-when="fa_preset=authelia|authentik|tinyauth|oauth2-proxy|custom">
+      <label>{{$.T "ac.fa_upstream"}}<input name="fa_upstream" class="mono" value="{{with $a.ForwardAuth}}{{.Upstream}}{{end}}" spellcheck="false" placeholder="authelia:9091"></label>
+      <label>uri<input name="fa_uri" class="mono" value="{{with $a.ForwardAuth}}{{.URI}}{{end}}" spellcheck="false" placeholder="/api/authz/forward-auth"></label>
+      <label>copy_headers<input name="fa_copy" class="mono" value="{{with $a.ForwardAuth}}{{join .CopyHeaders " "}}{{end}}" spellcheck="false"></label>
+      <p class="hint">{{$.T "ac.fa_hint"}}</p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "hd.title"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/header"}}</h2>
+    <label class="check"><input type="checkbox" name="security" {{if $h.Security}}checked{{end}}><span>{{$.T "hd.security"}}<small class="hint">HSTS, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, −Server</small></span></label>
+    <label>Content-Security-Policy<input name="csp" class="mono" value="{{$h.CSP}}" spellcheck="false" placeholder="default-src 'self'"></label>
+    <label>{{$.T "hd.response"}}<textarea name="resp_headers" rows="3" class="mono" spellcheck="false" placeholder="Cache-Control: no-store&#10;-X-Powered-By">{{$d.RespHeaders}}</textarea></label>
+    <label>{{$.T "hd.request"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/request_header"}}<textarea name="req_headers" rows="2" class="mono" spellcheck="false">{{$d.ReqHeaders}}</textarea>
+      <small class="hint">{{$.T "px.header_syntax"}}</small></label>
+    <fieldset class="inline-checks"><legend>encode {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/encode"}}</legend>
+      <label class="check tight"><input type="checkbox" name="encode" value="zstd" {{if has $h.Encode "zstd"}}checked{{end}}><span>zstd</span></label>
+      <label class="check tight"><input type="checkbox" name="encode" value="gzip" {{if has $h.Encode "gzip"}}checked{{end}}><span>gzip</span></label>
+    </fieldset>
+    <div class="field-row">
+      <label>minimum_length<input name="encode_minimum" value="{{$h.EncodeMinimum}}" placeholder="512B"></label>
+      <label>request_body max_size {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/request_body"}}<input name="request_max_size" value="{{$h.RequestMaxSize}}" placeholder="10MB"></label>
+    </div>
+  </section>
+
+  {{if $.Can "editor"}}<div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>{{end}}
+</form>
+</div>
+{{end}}

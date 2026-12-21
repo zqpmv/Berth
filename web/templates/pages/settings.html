@@ -1,0 +1,112 @@
+{{define "title"}}{{.T "se.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div><h1>{{$.T "se.title"}}</h1></div>
+    <div class="actions"><a class="btn" href="/settings/oidc">{{template "icon" "key"}} {{$.T "oidc.title"}}</a></div></div>
+  {{template "flash" .Flash}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+
+  <form method="post" action="/settings" class="form" x-data="siteForm" data-tls="{{.S.DefaultTLS}}">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    <section class="card">
+      <h2>{{$.T "se.general"}}</h2>
+      <label class="check"><input type="checkbox" name="offline" {{if .S.Offline}}checked{{end}}><span>{{$.T "se.offline"}}<small class="hint">{{$.T "se.offline_hint"}}</small></span></label>
+      <fieldset class="sub"><legend>{{$.T "se.default_tls"}}</legend>
+        {{template "tls-fields" dict "P" $ "F" .TLSF}}
+      </fieldset>
+      <div class="field-row">
+        <label class="grow">{{$.T "se.acme_email"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#email"}}<input type="email" name="acme_email" value="{{.S.ACMEEmail}}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="acme_staging" {{if .S.ACMEStaging}}checked{{end}}><span>{{$.T "se.acme_staging"}}</span></label>
+      <label class="check"><input type="checkbox" name="active_probe" {{if .S.ActiveProbe}}checked{{end}}><span>{{$.T "se.probe"}}<small class="hint">{{$.T "se.probe_hint"}}</small></span></label>
+      <label>{{$.T "se.automate"}} {{template "docs" dict "Base" $.DocsBase "Path" "json/apps/tls/certificates/automate/"}}<textarea name="automate_names" rows="2" class="mono small" spellcheck="false" placeholder="mqtt.home.lan">{{join .S.AutomateNames "\n"}}</textarea><small class="hint">{{$.T "se.automate_hint"}}</small></label>
+      <div class="field-row">
+        <label>{{$.T "se.ports"}} — http_port {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#http-port"}}<input type="number" name="http_port" min="1" max="65535" value="{{.S.HTTPPort}}"></label>
+        <label>https_port<input type="number" name="https_port" min="1" max="65535" value="{{.S.HTTPSPort}}"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{$.T "nav.overview"}} / {{$.T "nav.ca"}}</h2>
+      <label>{{$.T "se.panel_host"}}<input name="panel_host" value="{{.S.PanelHost}}" placeholder="panel.home.lan" spellcheck="false"><small class="hint">{{$.T "se.panel_host_hint"}}</small></label>
+      <label class="check"><input type="checkbox" name="root_publishing" {{if .S.RootPublishing}}checked{{end}}><span>{{$.T "se.root_pub"}}</span></label>
+      <label>{{$.T "se.root_host"}}<input name="root_host" value="{{.S.RootHost}}" placeholder="ca.home.lan" spellcheck="false"></label>
+    </section>
+
+    <section class="card" id="autopublish">
+      <h2>{{$.T "ap.title"}}</h2>
+      <label class="check"><input type="checkbox" name="auto_publish" {{if .S.AutoPublish}}checked{{end}}><span>{{$.T "ap.enable"}}<small class="hint">{{$.T "ap.hint"}}</small></span></label>
+      <details><summary>{{$.T "ap.labels"}}</summary>
+<pre class="code small">labels:
+  berth.enable: "true"
+  berth.port: "3000"          # {{$.T "ap.l_port"}}
+  berth.subdomain: "grafana"  # {{$.T "ap.l_sub"}}
+  berth.host: "grafana.home.lan"  # {{$.T "ap.l_host"}}
+  berth.scheme: "https"       # {{$.T "ap.l_scheme"}}
+  berth.tls: "internal"       # internal | public_acme | none
+  berth.lan_only: "false"     # {{$.T "ap.l_lan"}}</pre>
+      </details>
+    </section>
+
+    <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>
+  </form>
+
+  <section class="card">
+    <h2>{{$.T "se.base_domains"}}</h2>
+    <ul class="plain domain-list">
+      {{range .BaseDomains}}
+      <li>
+        <span class="mono"><b>{{.Domain}}</b></span>
+        {{if .IsDefault}}<span class="pill pill-violet">{{$.T "se.default"}}</span>{{end}}
+        <span class="pill pill-gray">{{$.T (printf "tls.%s" (str .DefaultTLS))}}</span>
+        <form method="post" action="/settings/domains/{{.ID}}/delete" class="inline push-right"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "common.delete"}}</button></form>
+      </li>
+      {{end}}
+    </ul>
+    {{range .DNS}}
+      {{if .OK}}<p class="small ok-text">{{template "icon" "check"}} {{$.T "se.dns_ok" .Host (join .IPs ", ")}}</p>
+      {{else}}<p class="small warn-text">{{template "icon" "warn"}} {{$.T "se.dns_fail" .Host}}</p>{{end}}
+    {{end}}
+    {{if .BaseDomains}}{{with index .BaseDomains 0}}<p class="hint">{{$.T "se.dns_hint" .Domain}}</p>{{end}}{{end}}
+    <form method="post" action="/settings/domains" class="form inline-form">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input name="domain" placeholder="lab.lan" required spellcheck="false" aria-label="{{$.T "se.add_domain"}}">
+      <select name="default_tls" aria-label="TLS">
+        <option value="">{{$.T "tls."}}</option>
+        <option value="internal">{{$.T "tls.internal"}}</option>
+        {{if not .S.Offline}}<option value="public_acme">{{$.T "tls.public_acme"}}</option>{{end}}
+        <option value="none">{{$.T "tls.none"}}</option>
+      </select>
+      <label class="check"><input type="checkbox" name="is_default"><span>{{$.T "se.default"}}</span></label>
+      <button class="btn">{{template "icon" "plus"}} {{$.T "se.add_domain"}}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "se.caddy"}}</h2>
+    <dl class="kv">
+      <dt>admin {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#admin"}}</dt><dd><code>{{.S.AdminListen}}</code> <span class="pill pill-gray">{{$.T "common.readonly"}}</span></dd>
+      <dt>{{$.T "se.persist"}}</dt><dd><code>true</code> <span class="pill pill-gray">{{$.T "common.readonly"}}</span></dd>
+    </dl>
+    <p class="hint">{{$.T "se.managed"}}</p>
+    <p><a class="btn" href="/server">{{$.T "nav.server"}} →</a> <a class="btn" href="/settings/raw">{{$.T "ra.title"}} →</a> <a class="btn btn-ghost" href="/modules">{{$.T "nav.modules"}} →</a></p>
+  </section>
+
+  {{with .Auto}}<section class="card">
+    <h2>{{$.T "ap.last"}}</h2>
+    {{if .At.IsZero}}<p class="muted">{{$.T "ap.never"}}</p>{{else}}
+    <p class="muted small">{{time .At}}</p>
+    {{if .Err}}<div class="alert alert-error">{{template "icon" "warn"}}<div>{{.Err}}</div></div>{{end}}
+    <ul class="plain">
+      {{range .Created}}<li><span class="pill pill-green">{{$.T "ap.created"}}</span> <span class="mono">{{.}}</span></li>{{end}}
+      {{range .Updated}}<li><span class="pill pill-blue">{{$.T "ap.updated"}}</span> <span class="mono">{{.}}</span></li>{{end}}
+      {{range .Paused}}<li><span class="pill pill-gray">{{$.T "ap.paused"}}</span> <span class="mono">{{.}}</span></li>{{end}}
+      {{range .Skipped}}<li><span class="pill pill-amber">{{$.T "ap.skipped"}}</span> {{.}}</li>{{end}}
+    </ul>
+    {{if not (or .Created .Updated .Paused .Skipped .Err)}}<p class="muted">{{$.T "ap.nothing"}}</p>{{end}}{{end}}
+    <form method="post" action="/settings/autopublish/run"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm">{{$.T "ap.run"}}</button></form>
+  </section>{{end}}
+</div>
+{{end}}
+{{end}}

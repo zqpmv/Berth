@@ -1,0 +1,99 @@
+{{define "title"}}{{if .Data.New}}{{.T "is.add"}}{{else}}{{.Data.I.Name}}{{end}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page narrow">
+  <div class="page-head"><div>
+    <a class="back" href="/issuers">← {{$.T "is.title"}}</a>
+    <h1>{{if .New}}{{$.T "is.add"}}{{else}}{{.I.Name}}{{end}}</h1>
+  </div></div>
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+  <form method="post" action="/issuers" enctype="multipart/form-data" class="form" x-data="issuerForm" data-challenge="{{.I.Challenge}}" data-eab="{{.I.EABKeyID}}">
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+    {{if .New}}<input type="hidden" name="new" value="1">{{end}}
+    <section class="card">
+      <div class="field-row">
+        <label>ID{{if .New}}<input name="id" value="{{.I.ID}}" required pattern="[a-z0-9][a-z0-9_\-]{0,31}" spellcheck="false">{{else}}<input value="{{.I.ID}}" disabled><input type="hidden" name="id" value="{{.I.ID}}">{{end}}</label>
+        <label class="grow">{{$.T "st.name"}}<input name="name" value="{{.I.Name}}"></label>
+      </div>
+      <label>Directory URL {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/tls#acme"}}
+        <input name="directory" value="{{.I.Directory}}" required type="url" spellcheck="false" placeholder="https://ca.home.lan:9000/acme/acme/directory"></label>
+      <label class="check"><input type="checkbox" name="public" {{if .I.Public}}checked{{end}}><span>{{$.T "is.public_flag"}}<small class="hint">{{$.T "is.public_hint"}}</small></span></label>
+      {{if and .I.Public .Offline}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "is.offline_public"}}</div></div>{{end}}
+    </section>
+
+    <section class="card">
+      <h2>{{$.T "is.trust"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/tls#trusted_roots"}}</h2>
+      <p class="muted">{{$.T "is.trust_lead"}}</p>
+      {{if .HasRoot}}<p><span class="pill pill-violet">{{template "icon" "lock"}} {{$.T "is.root_set"}}</span></p>
+      <label class="check"><input type="checkbox" name="drop_root"><span>{{$.T "is.drop_root"}}</span></label>{{end}}
+      <div class="field-row">
+        <label class="grow">{{$.T "is.root_file"}}<input type="file" name="root_file" accept=".pem,.crt,.cer"></label>
+        <label class="grow">{{$.T "is.root_ca"}}<select name="root_ca"><option value="">—</option>{{range .CAs}}<option value="{{.ID}}">{{.Name}} · {{.ID}}</option>{{end}}</select></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{$.T "is.account"}}</h2>
+      <label>email<input type="email" name="email" value="{{.I.Email}}" placeholder="admin@home.lan"></label>
+      <div class="field-row">
+        <label class="grow">EAB key_id {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/tls#eab"}}<input name="eab_key_id" value="{{.I.EABKeyID}}" spellcheck="false"></label>
+        <label class="grow">EAB mac_key<input type="password" name="eab_mac_key" autocomplete="off" placeholder="{{if .HasEAB}}{{$.T "is.keep_secret"}}{{end}}"></label>
+      </div>
+      <div class="field-row">
+        <label>key_type<select name="key_type"><option value="">{{$.T "tls."}}</option>{{range keyTypes}}<option value="{{.}}" {{if eq . $.Data.I.KeyType}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+        <label class="grow">preferred_chains · root_common_name<textarea name="preferred_root_cn" rows="1" class="mono">{{.PreferredTxt}}</textarea></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>{{$.T "is.challenge"}} {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https#acme-challenges"}}</h2>
+      <select name="challenge" x-model="challenge" aria-label="{{$.T "is.challenge"}}">
+        <option value="" {{if eq .I.Challenge ""}}selected{{end}}>{{$.T "is.ch_default"}}</option>
+        <option value="http-01" {{if eq .I.Challenge "http-01"}}selected{{end}}>{{$.T "is.ch_http"}}</option>
+        <option value="tls-alpn-01" {{if eq .I.Challenge "tls-alpn-01"}}selected{{end}}>{{$.T "is.ch_alpn"}}</option>
+        <option value="dns-01" {{if eq .I.Challenge "dns-01"}}selected{{end}}>{{$.T "is.ch_dns"}}</option>
+      </select>
+      <div x-show="isDNS" class="sub-card">
+        {{if .ProvidersKnw}}
+          {{if .Providers}}
+          <label>{{$.T "is.provider"}}<select name="dns_provider">{{range .Providers}}<option value="{{.}}" {{if eq . $.Data.I.DNSProvider}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+          {{else}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "is.no_providers"}}<pre class="code">DNS_MODULES: "github.com/caddy-dns/cloudflare"
+docker compose build caddy && docker compose up -d caddy</pre></div></div>{{end}}
+        {{else}}
+          <label>{{$.T "is.provider"}}<input name="dns_provider" value="{{.I.DNSProvider}}" placeholder="cloudflare" spellcheck="false"><small class="hint">{{$.T "is.providers_unknown"}}</small></label>
+        {{end}}
+        <label>{{$.T "is.credentials"}}<textarea name="dns_credentials" rows="3" class="mono" spellcheck="false" autocomplete="off" placeholder="{{if .HasCreds}}{{$.T "is.keep_secret"}}{{else}}api_token=…{{end}}"></textarea>
+          <small class="hint">{{$.T "is.credentials_hint"}}</small></label>
+        <label>resolvers<input name="dns_resolvers" value="{{.ResolversTxt}}" placeholder="1.1.1.1" spellcheck="false"></label>
+      </div>
+      {{if not .CanSecrets}}<p class="hint warn-text">{{$.T "err.no_key"}}</p>{{end}}
+    </section>
+
+    <div id="check-result">{{with .Check}}{{template "checkbox" dict "P" $ "R" .}}{{end}}</div>
+    <div class="form-actions">
+      {{if not .New}}<button type="submit" form="del-issuer" class="btn btn-danger-ghost">{{$.T "common.delete"}}</button>{{end}}
+      <button type="button" class="btn" hx-post="/issuers/check" hx-encoding="multipart/form-data" hx-include="closest form" hx-target="#check-result">{{template "icon" "check"}} {{$.T "is.check"}}</button>
+      <span class="spacer"></span>
+      <a class="btn btn-ghost" href="/issuers">{{$.T "common.cancel"}}</a>
+      <button class="btn btn-primary">{{$.T "common.apply"}}</button>
+    </div>
+  </form>
+  {{if not .New}}<form id="del-issuer" method="post" action="/issuers/{{.I.ID}}/delete" data-confirm="{{$.T "is.delete_confirm" .I.Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"></form>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "check"}}{{template "checkbox" dict "P" . "R" .Data}}{{end}}
+
+{{define "checkbox"}}{{$p := .P}}{{with .R}}
+<div class="alert {{if .Valid}}alert-ok{{else if .Reachable}}alert-warn{{else}}alert-error{{end}}" role="status">
+  {{if .Valid}}{{template "icon" "check"}}{{else}}{{template "icon" "warn"}}{{end}}
+  <div>
+    <b>{{if .Valid}}{{$p.T "is.check_ok"}}{{else if .Reachable}}{{$p.T "is.check_untrusted"}}{{else}}{{$p.T "is.check_fail"}}{{end}}</b>
+    <div class="small mono break">{{.URL}}</div>
+    {{if .EAB}}<div>{{$p.T "is.check_eab"}}</div>{{end}}
+    {{if .Terms}}<div class="small">Terms: <a href="{{.Terms}}" target="_blank" rel="noopener noreferrer">{{.Terms}}</a></div>{{end}}
+    {{if .Error}}<div class="small">{{.Error}}</div>{{end}}
+  </div>
+</div>
+{{end}}{{end}}
