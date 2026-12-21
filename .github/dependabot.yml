@@ -1,0 +1,44 @@
+# Weekly update PRs. Minor and patch bumps of one ecosystem arrive as one
+# grouped PR; majors come one by one so they can be reviewed separately.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      go:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /web/editor
+    schedule:
+      interval: weekly
+    groups:
+      editor:
+        update-types: [minor, patch]
+
+  # Dockerfiles: Go builder and distroless base for the panel; the Caddy
+  # Dockerfile uses ARG CADDY_VERSION, which Dependabot does not resolve.
+  - package-ecosystem: docker
+    directories: [/, /deploy/caddy]
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker-compose
+    directories: [/, /test/offline, /examples/whoami]
+    schedule:
+      interval: weekly
+    ignore:
+      # MariaDB: stay on the LTS line (12.3); moving to the next LTS is a
+      # deliberate data upgrade, not a routine bump.
+      - dependency-name: mariadb
+        update-types: [version-update:semver-major, version-update:semver-minor]

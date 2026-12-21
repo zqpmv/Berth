@@ -79,7 +79,7 @@ services:
     networks: [offline]
 
   docker-socket-proxy:
-    image: tecnativa/docker-socket-proxy:latest
+    image: tecnativa/docker-socket-proxy:lts@sha256:2cfd6b651b35e7721f16a1c7920e2892ba1d24f534c66395881e3777b6335774
     environment: {CONTAINERS: 1, NETWORKS: 1, EVENTS: 1, INFO: 1, POST: 0}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -87,7 +87,7 @@ services:
     networks: [offline]
 
   step-ca:
-    image: smallstep/step-ca:latest
+    image: smallstep/step-ca:0.31.0
     environment:
       DOCKER_STEPCA_INIT_NAME: Berth Offline Test CA
       DOCKER_STEPCA_INIT_DNS_NAMES: step-ca,localhost
@@ -97,14 +97,14 @@ services:
     networks: [offline]
 
   whoami:
-    image: traefik/whoami:latest
+    image: traefik/whoami:v1.12.0
     labels:
       berth.expose: "true"
       berth.port: "80"
     networks: [offline]
 
   check:
-    image: curlimages/curl:latest
+    image: curlimages/curl:8.24.0
     profiles: [check]
     entrypoint: ["/bin/sh", "/check.sh"]
     user: "1000:1000" # step-ca keeps its certs readable by its own uid only
