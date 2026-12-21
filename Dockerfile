@@ -12,7 +12,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # Mount points owned by nonroot so named volumes inherit the ownership.
 RUN mkdir -p /out/run/caddy /out/caddy-data /out/files /out/backups
 
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/panel /panel
 COPY --from=build --chown=65532:65532 /out/run/caddy /run/caddy
 COPY --from=build --chown=65532:65532 /out/caddy-data /caddy-data
