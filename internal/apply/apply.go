@@ -292,7 +292,9 @@ func (a *Applier) Preview(ctx context.Context, d model.Desired) (*Preview, error
 	var oldSnap Snapshot
 	if last, err := a.st.LastApplied(ctx); err == nil {
 		oldCfg = last.Config
-		json.Unmarshal([]byte(last.Model), &oldSnap)
+		if err := json.Unmarshal([]byte(last.Model), &oldSnap); err != nil {
+			a.log.Warn("last applied model is unreadable; the diff starts empty", "version", last.ID, "err", err)
+		}
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
@@ -362,8 +364,12 @@ func (a *Applier) Change(ctx context.Context, actor Actor, comment string,
 	if persist != nil {
 		if perr := persist(ctx); perr != nil {
 			// Put the previous model back into Caddy.
-			if prev, err := a.Desired(ctx); err == nil {
-				a.push(ctx, System, "revert after failed save", prev)
+			prev, err := a.Desired(ctx)
+			if err == nil {
+				_, err = a.push(ctx, System, "revert after failed save", prev)
+			}
+			if err != nil {
+				return vid, fmt.Errorf("saving change failed: %w; reverting Caddy failed too: %v", perr, err)
 			}
 			return vid, fmt.Errorf("saving change failed: %w", perr)
 		}
@@ -374,6 +380,13 @@ func (a *Applier) Change(ctx context.Context, actor Actor, comment string,
 // ApplyCurrent pushes the stored model as-is.
 func (a *Applier) ApplyCurrent(ctx context.Context, actor Actor, comment string) (int64, error) {
 	return a.Change(ctx, actor, comment, nil, nil)
+}
+
+// audit writes an entry and logs a failed write.
+func (a *Applier) audit(ctx context.Context, e store.AuditEntry) {
+	if err := a.st.Audit(ctx, e); err != nil {
+		a.log.Error("audit write failed", "action", e.Action, "err", err)
+	}
 }
 
 func (a *Applier) push(ctx context.Context, actor Actor, comment string, d model.Desired) (int64, error) {
@@ -402,7 +415,7 @@ func (a *Applier) push(ctx context.Context, actor Actor, comment string, d model
 	if lerr != nil {
 		action = "config.apply_failed"
 	}
-	a.st.Audit(ctx, store.AuditEntry{UserID: actor.UserID, Username: actor.Username, IP: actor.IP,
+	a.audit(ctx, store.AuditEntry{UserID: actor.UserID, Username: actor.Username, IP: actor.IP,
 		Action: action, Target: comment, Details: v.Error, VersionID: &vid})
 	if lerr != nil {
 		a.setStatus(func(s *Status) { s.LastError = lerr.Error() })
@@ -527,7 +540,7 @@ func (a *Applier) Reconcile(ctx context.Context) {
 	if lerr != nil {
 		detail = "resync failed: " + lerr.Error()
 	}
-	a.st.Audit(ctx, store.AuditEntry{Username: "system", Action: "config.resync", Target: "caddy", Details: detail, VersionID: &last.ID})
+	a.audit(ctx, store.AuditEntry{Username: "system", Action: "config.resync", Target: "caddy", Details: detail, VersionID: &last.ID})
 	if lerr == nil {
 		a.setStatus(func(s *Status) { s.InSync, s.ResyncedAt, s.LastError = true, time.Now(), "" })
 	} else {

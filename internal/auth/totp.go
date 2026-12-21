@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha1"
+	"crypto/sha1" //nolint:gosec // G505: RFC 6238 TOTP uses HMAC-SHA1; authenticator apps expect it
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
@@ -71,7 +71,16 @@ func totpAt(secret []byte, counter uint64) string {
 
 // TOTPCode returns the code for time t (tests and enrolment hints).
 func TOTPCode(secret []byte, t time.Time) string {
-	return totpAt(secret, uint64(t.Unix()/totpPeriod))
+	return totpAt(secret, stepCounter(t.Unix()/totpPeriod))
+}
+
+// stepCounter turns a time step into the HOTP counter; steps before 1970
+// do not occur.
+func stepCounter(step int64) uint64 {
+	if step < 0 {
+		return 0
+	}
+	return uint64(step)
 }
 
 // VerifyTOTP checks a code and returns the time step it matched, so callers
@@ -84,10 +93,10 @@ func VerifyTOTP(secret []byte, code string, t time.Time, lastStep int64) (int64,
 	now := t.Unix() / totpPeriod
 	for d := -totpSkew; d <= totpSkew; d++ {
 		step := now + int64(d)
-		if step <= lastStep {
+		if step <= lastStep || step < 0 {
 			continue
 		}
-		if subtle.ConstantTimeCompare([]byte(totpAt(secret, uint64(step))), []byte(code)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(totpAt(secret, stepCounter(step))), []byte(code)) == 1 {
 			return step, true
 		}
 	}

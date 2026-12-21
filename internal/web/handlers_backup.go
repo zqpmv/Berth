@@ -71,7 +71,7 @@ func (s *Server) backupCreate(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 		w.Header().Set("Cache-Control", "no-store")
-		w.Write(data)
+		_, _ = w.Write(data)
 		return
 	}
 	f, err := s.cfg.Backup.WriteFile(r.Context(), pw, "")

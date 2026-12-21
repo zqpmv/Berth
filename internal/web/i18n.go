@@ -39,7 +39,7 @@ func T(lang, key string, args ...any) string {
 	return s
 }
 
-var messages = map[string]map[string]string{
+var messages = map[string]map[string]string{ //nolint:gosec // G101: UI strings mention "password" and "token"
 	"ru": {
 		"app.name": "Berth",
 		// nav

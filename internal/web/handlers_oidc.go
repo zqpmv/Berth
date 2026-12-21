@@ -175,8 +175,7 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 	s.oidc.pending[state] = oidcPending{cookie: auth.HashToken(cookie), verifier: verifier, nonce: nonce, expires: now.Add(oidcTTL)}
 	s.oidc.mu.Unlock()
 	// Lax: the provider's redirect back is a cross-site top-level GET.
-	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Value: cookie, Path: "/auth/oidc", HttpOnly: true,
-		Secure: !s.cfg.DevNoSecure, SameSite: http.SameSiteLaxMode, MaxAge: int(oidcTTL.Seconds())})
+	s.setCookie(w, oidcCookie, cookie, "/auth/oidc", int(oidcTTL.Seconds()), http.SameSiteLaxMode)
 	http.Redirect(w, r, oc.AuthCodeURL(state, oidc.Nonce(nonce), oauth2.S256ChallengeOption(verifier)), http.StatusFound)
 }
 
@@ -227,7 +226,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	deny := func(reason string, user string) {
 		s.limiter.Fail(ip)
-		s.st.Audit(ctx, store.AuditEntry{Username: user, IP: ip, Action: "login.oidc_failed", Details: reason})
+		s.record(ctx, store.AuditEntry{Username: user, IP: ip, Action: "login.oidc_failed", Details: reason})
 		s.loginError(w, r, http.StatusUnauthorized, T(lang, "oidc.denied", reason))
 	}
 	c, _ := s.st.OIDC(ctx)
@@ -249,7 +248,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		deny("invalid or expired state", "")
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: oidcCookie, Path: "/auth/oidc", MaxAge: -1})
+	s.setCookie(w, oidcCookie, "", "/auth/oidc", -1, http.SameSiteLaxMode)
 	p, hc, err := s.oidcProvider(c)
 	if err != nil {
 		deny(err.Error(), "")
@@ -282,8 +281,14 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	var cl oidcClaims
 	var all map[string]any
-	idt.Claims(&cl)
-	idt.Claims(&all)
+	if err := idt.Claims(&cl); err != nil {
+		deny("bad id token claims", "")
+		return
+	}
+	if err := idt.Claims(&all); err != nil {
+		deny("bad id token claims", "")
+		return
+	}
 	groups := claimStrings(all[c.GroupsClaim])
 	if (len(groups) == 0 && c.GroupsClaim != "") || (cl.PreferredUsername == "" && cl.Email == "") {
 		// Some providers (Authelia by default) keep groups, username and
@@ -337,7 +342,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 				deny(err.Error(), name)
 				return
 			}
-			s.st.Audit(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "user.create", Details: "oidc role=" + role})
+			s.record(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "user.create", Details: "oidc role=" + role})
 			err = nil
 		} else {
 			deny("no account for "+name, name)
@@ -353,7 +358,7 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.Role != role {
-		s.st.Audit(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "user.update", Details: "oidc role " + u.Role + "→" + role})
+		s.record(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "user.update", Details: "oidc role " + u.Role + "→" + role})
 	}
 	u.Role = role
 	if err := s.st.UpdateUser(ctx, u); err != nil {

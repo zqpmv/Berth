@@ -354,7 +354,7 @@ func address(a string) (host string, plainHTTP bool, err error) {
 		return "", false, fmt.Errorf("address %q has a path or placeholder; the panel serves whole hosts", a)
 	}
 	if h, port, e := net.SplitHostPort(a); e == nil {
-		if !(port == "80" && plainHTTP) && !(port == "443" && !plainHTTP) {
+		if (port != "80" || !plainHTTP) && (port != "443" || plainHTTP) {
 			if port == "80" {
 				plainHTTP = true
 			} else if port != "443" {

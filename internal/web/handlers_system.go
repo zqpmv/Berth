@@ -204,10 +204,7 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 	st.ACMEEmail = strings.TrimSpace(r.FormValue("acme_email"))
 	st.ACMEStaging = r.FormValue("acme_staging") == "on"
 	st.PanelHost = strings.ToLower(strings.TrimSpace(r.FormValue("panel_host")))
-	st.AutomateNames = nil
-	for _, n := range splitList(strings.ToLower(r.FormValue("automate_names"))) {
-		st.AutomateNames = append(st.AutomateNames, n)
-	}
+	st.AutomateNames = append([]string(nil), splitList(strings.ToLower(r.FormValue("automate_names")))...)
 	st.RootPublishing = r.FormValue("root_publishing") == "on"
 	st.RootHost = strings.ToLower(strings.TrimSpace(r.FormValue("root_host")))
 	st.ActiveProbe = r.FormValue("active_probe") == "on"
@@ -270,7 +267,9 @@ func (s *Server) domainAdd(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) domainDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	s.st.DeleteBaseDomain(r.Context(), id)
+	if err := s.st.DeleteBaseDomain(r.Context(), id); s.dbFailed(w, r, err) {
+		return
+	}
 	s.auditLog(r, "domain.delete", r.PathValue("id"), "")
 	s.redirect(w, r, "/settings")
 }

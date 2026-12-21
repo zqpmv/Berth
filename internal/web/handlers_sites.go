@@ -131,7 +131,7 @@ func (s *Server) siteCaddyfile(w http.ResponseWriter, r *http.Request) {
 	st, _ := s.st.Settings(r.Context())
 	p, _ := s.st.PKI(r.Context())
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(caddycfg.SiteCaddyfile(*site, st, p)))
+	_, _ = w.Write([]byte(caddycfg.SiteCaddyfile(*site, st, p)))
 }
 
 // parseSite reads the site form. base completes bare subdomains.

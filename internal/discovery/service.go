@@ -69,7 +69,7 @@ func (p *Prober) probe(ctx context.Context, addr string) string {
 
 	// 1) TLS ClientHello.
 	if c, err := d.DialContext(ctx, "tcp", addr); err == nil {
-		c.SetDeadline(time.Now().Add(p.Timeout))
+		_ = c.SetDeadline(time.Now().Add(p.Timeout))                                         // a TCP conn always takes a deadline
 		tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true, ServerName: hostOf(addr)}) //nolint:gosec // probing only, nothing is sent after the handshake
 		herr := tc.HandshakeContext(ctx)
 		tc.Close()
@@ -80,7 +80,7 @@ func (p *Prober) probe(ctx context.Context, addr string) string {
 	// 2) Plain HTTP request.
 	if c, err := d.DialContext(ctx, "tcp", addr); err == nil {
 		defer c.Close()
-		c.SetDeadline(time.Now().Add(p.Timeout))
+		_ = c.SetDeadline(time.Now().Add(p.Timeout)) // a TCP conn always takes a deadline
 		fmt.Fprintf(c, "HEAD / HTTP/1.0\r\nHost: %s\r\nUser-Agent: caddy-panel-probe\r\n\r\n", hostOf(addr))
 		buf := make([]byte, 5)
 		if _, err := io.ReadFull(c, buf); err == nil && string(buf) == "HTTP/" {

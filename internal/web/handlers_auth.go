@@ -81,15 +81,22 @@ func (s *Server) setupSubmit(w http.ResponseWriter, r *http.Request) {
 		st.PanelHost = "panel." + d.BaseDomain
 	}
 	st.RootHost = "ca." + d.BaseDomain
-	s.st.SaveSettings(ctx, st)
-	s.st.AddBaseDomain(ctx, model.BaseDomain{Domain: d.BaseDomain, DefaultTLS: model.TLSInherit, IsDefault: true})
-	s.st.Audit(ctx, store.AuditEntry{UserID: &uid, Username: d.Username, IP: s.clientIP(r), Action: "setup.complete", Target: d.BaseDomain})
+	if err := s.st.SaveSettings(ctx, st); s.dbFailed(w, r, err) {
+		return
+	}
+	if err := s.st.AddBaseDomain(ctx, model.BaseDomain{Domain: d.BaseDomain, DefaultTLS: model.TLSInherit, IsDefault: true}); s.dbFailed(w, r, err) {
+		return
+	}
+	s.record(ctx, store.AuditEntry{UserID: &uid, Username: d.Username, IP: s.clientIP(r), Action: "setup.complete", Target: d.BaseDomain})
 
-	// Apply in the background: the user should not wait for Caddy here.
+	// Apply in the background: the user should not wait for Caddy here, and
+	// the apply must outlive this request.
 	go func() {
-		c, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		c, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		defer cancel()
-		s.cfg.Applier.ApplyCurrent(c, apply.Actor{UserID: &uid, Username: d.Username}, "first-run setup")
+		if _, err := s.cfg.Applier.ApplyCurrent(c, apply.Actor{UserID: &uid, Username: d.Username}, "first-run setup"); err != nil {
+			s.log.Error("first-run apply failed", "err", err)
+		}
 	}()
 	if err := s.startSession(w, r, uid); err != nil {
 		s.fail(w, r, http.StatusInternalServerError, err.Error())
@@ -130,7 +137,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if !ok {
 		s.limiter.Fail(ip)
-		s.st.Audit(ctx, store.AuditEntry{Username: name, IP: ip, Action: "login.failed"})
+		s.record(ctx, store.AuditEntry{Username: name, IP: ip, Action: "login.failed"})
 		p.Error = T(lang, "login.invalid")
 		s.render(w, http.StatusUnauthorized, "login", p)
 		return
@@ -138,8 +145,7 @@ func (s *Server) loginSubmit(w http.ResponseWriter, r *http.Request) {
 	if u.TOTPEnabled {
 		// Password is right; the session starts only after the second factor.
 		tok := s.mfa.start(u.ID, ip)
-		http.SetCookie(w, &http.Cookie{Name: mfaCookie, Value: tok, Path: "/login", HttpOnly: true,
-			Secure: !s.cfg.DevNoSecure, SameSite: http.SameSiteStrictMode, MaxAge: int(mfaTTL.Seconds())})
+		s.setCookie(w, mfaCookie, tok, "/login", int(mfaTTL.Seconds()), http.SameSiteStrictMode)
 		http.Redirect(w, r, "/login/2fa", http.StatusSeeOther)
 		return
 	}
@@ -154,8 +160,8 @@ func (s *Server) finishLogin(w http.ResponseWriter, r *http.Request, u *store.Us
 		s.fail(w, r, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.st.TouchLogin(r.Context(), u.ID)
-	s.st.Audit(r.Context(), store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login", Details: method})
+	s.logErr("login touch failed", s.st.TouchLogin(r.Context(), u.ID))
+	s.record(r.Context(), store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login", Details: method})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -203,32 +209,37 @@ func (s *Server) mfaSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if method == "" && len(code) > 6 {
 		if left, good := auth.UseRecoveryCode(u.RecoveryCodes, code); good {
+			// The used code must be gone before the session starts.
 			u.RecoveryCodes = left
-			s.st.UpdateUser(ctx, u)
+			if err := s.st.UpdateUser(ctx, u); s.dbFailed(w, r, err) {
+				return
+			}
 			method = "password+recovery_code"
 		}
 	}
 	if method == "" {
 		s.limiter.Fail(ip)
 		if s.mfa.fail(c.Value) {
-			s.st.Audit(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login.2fa_failed"})
-			http.SetCookie(w, &http.Cookie{Name: mfaCookie, Path: "/login", MaxAge: -1})
+			s.record(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login.2fa_failed"})
+			s.setCookie(w, mfaCookie, "", "/login", -1, http.SameSiteStrictMode)
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		s.st.Audit(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login.2fa_failed"})
+		s.record(ctx, store.AuditEntry{UserID: &u.ID, Username: u.Username, IP: ip, Action: "login.2fa_failed"})
 		p.Error = T(lang, "mfa.invalid")
 		s.render(w, http.StatusUnauthorized, "login_2fa", p)
 		return
 	}
 	s.mfa.done(c.Value)
-	http.SetCookie(w, &http.Cookie{Name: mfaCookie, Path: "/login", MaxAge: -1})
+	s.setCookie(w, mfaCookie, "", "/login", -1, http.SameSiteStrictMode)
 	s.finishLogin(w, r, u, method)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if sess := currentSession(r); sess != nil {
-		s.st.DeleteSession(r.Context(), sess.ID)
+		if err := s.st.DeleteSession(r.Context(), sess.ID); s.dbFailed(w, r, err) {
+			return
+		}
 	}
 	s.clearCookie(w)
 	s.redirect(w, r, "/login")
@@ -236,7 +247,9 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logoutAll(w http.ResponseWriter, r *http.Request) {
 	if u := currentUser(r); u != nil {
-		s.st.DeleteUserSessions(r.Context(), u.ID)
+		if err := s.st.DeleteUserSessions(r.Context(), u.ID); s.dbFailed(w, r, err) {
+			return
+		}
 		s.auditLog(r, "logout.all", u.Username, "")
 	}
 	s.clearCookie(w)

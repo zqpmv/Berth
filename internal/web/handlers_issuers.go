@@ -198,7 +198,9 @@ func nonEmptyLines(s string) []string {
 func (s *Server) issuerSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := pickLang(r)
-	r.ParseMultipartForm(2 * maxUpload)
+	if !s.parseForm(w, r, 2*maxUpload) {
+		return
+	}
 	isNew := r.FormValue("new") == "1"
 	p, _ := s.st.PKI(ctx)
 	old := p.Issuer(strings.ToLower(strings.TrimSpace(r.FormValue("id"))))
@@ -225,7 +227,7 @@ func (s *Server) issuerSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var newBlobs []string
-	cleanup := func() { s.st.DeleteBlobs(ctx, newBlobs...) }
+	cleanup := func() { s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, newBlobs...)) }
 	put := func(kind, name string, b []byte) (string, error) {
 		id, err := s.cfg.Applier.PutBlob(ctx, kind, name, b)
 		if err == nil {
@@ -401,7 +403,9 @@ func checkACMEDirectory(ctx context.Context, dir string, rootPEM []byte) checkRe
 func (s *Server) issuerCheck(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := pickLang(r)
-	r.ParseMultipartForm(2 * maxUpload)
+	if !s.parseForm(w, r, 2*maxUpload) {
+		return
+	}
 	st, _ := s.st.Settings(ctx)
 	p, _ := s.st.PKI(ctx)
 	old := p.Issuer(strings.TrimSpace(r.FormValue("id")))

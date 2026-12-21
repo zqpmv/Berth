@@ -216,15 +216,15 @@ func (s *Server) serveRoot(w http.ResponseWriter, r *http.Request, caID, file st
 	case "root.crt", "root.pem":
 		w.Header().Set("Content-Type", "application/x-pem-file")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+base+`.crt"`)
-		w.Write([]byte(root.PEM))
+		_, _ = w.Write([]byte(root.PEM))
 	case "root.der", "root.cer":
 		w.Header().Set("Content-Type", "application/pkix-cert")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+base+`.cer"`)
-		w.Write(root.DER)
+		_, _ = w.Write(root.DER)
 	case "root.mobileconfig":
 		w.Header().Set("Content-Type", "application/x-apple-aspen-config")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+base+`.mobileconfig"`)
-		w.Write(mobileconfig(root))
+		_, _ = w.Write(mobileconfig(root))
 	default:
 		http.NotFound(w, r)
 	}
@@ -301,11 +301,13 @@ func (s *Server) publicCA(w http.ResponseWriter, r *http.Request) {
 
 // ---------- PKI changes ----------
 
-func clonePKI(p model.PKI) model.PKI {
+func clonePKI(p model.PKI) (model.PKI, error) {
 	var out model.PKI
-	b, _ := json.Marshal(p)
-	json.Unmarshal(b, &out)
-	return out
+	b, err := json.Marshal(p)
+	if err == nil {
+		err = json.Unmarshal(b, &out)
+	}
+	return out, err
 }
 
 // changePKI applies mutate to a copy of the PKI, pushes the config and saves
@@ -317,7 +319,10 @@ func (s *Server) changePKI(r *http.Request, comment string, newBlobs []string, m
 	_, err := s.cfg.Applier.Change(ctx, s.actor(r), comment,
 		func(d *model.Desired) error {
 			before = d.PKI
-			p := clonePKI(d.PKI)
+			p, err := clonePKI(d.PKI)
+			if err != nil {
+				return err
+			}
 			if err := mutate(&p); err != nil {
 				return err
 			}
@@ -329,7 +334,7 @@ func (s *Server) changePKI(r *http.Request, comment string, newBlobs []string, m
 		},
 		func(ctx context.Context) error { return s.st.SavePKI(ctx, after) })
 	if err != nil {
-		s.st.DeleteBlobs(ctx, newBlobs...)
+		s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, newBlobs...))
 		return err
 	}
 	keep := map[string]bool{}
@@ -342,7 +347,7 @@ func (s *Server) changePKI(r *http.Request, comment string, newBlobs []string, m
 			gone = append(gone, id)
 		}
 	}
-	s.st.DeleteBlobs(ctx, gone...)
+	s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, gone...))
 	return nil
 }
 
@@ -380,7 +385,9 @@ func (s *Server) caEdit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) caSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lang := pickLang(r)
-	r.ParseMultipartForm(4 * maxUpload)
+	if !s.parseForm(w, r, 4*maxUpload) {
+		return
+	}
 	f := caFormData{New: r.FormValue("new") == "1", CanSecrets: s.cfg.Applier.CanStoreSecrets()}
 	ca := model.CA{
 		ID:                   strings.ToLower(strings.TrimSpace(r.FormValue("id"))),
@@ -438,7 +445,7 @@ func (s *Server) caSave(w http.ResponseWriter, r *http.Request) {
 		ids, err := s.importCA(ctx, lang, ca.ID, rootCert, rootKey, intCert, intKey, &ca)
 		newBlobs = ids
 		if err != nil {
-			s.st.DeleteBlobs(ctx, ids...)
+			s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, ids...))
 			fail(err)
 			return
 		}

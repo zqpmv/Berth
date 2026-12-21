@@ -350,7 +350,7 @@ func (c *builder) applyServer(httpApp obj, servers obj, logged []model.Site, hos
 	}
 	var errRoutes []json.RawMessage
 	if o.Compiled != nil && len(o.Compiled.Errors) > 0 {
-		json.Unmarshal(o.Compiled.Errors, &errRoutes)
+		_ = json.Unmarshal(o.Compiled.Errors, &errRoutes) // written by CompileFragment, checked there
 	}
 	for name, v := range servers {
 		srv := v.(obj)

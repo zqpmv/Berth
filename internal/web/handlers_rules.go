@@ -132,15 +132,15 @@ func (s *Server) flashWarn(w http.ResponseWriter, msg string) {
 	if len(msg) > 900 {
 		msg = msg[:900]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "cp_warn", Value: strconv.Quote(msg), Path: "/", MaxAge: 30, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	s.setCookie(w, "cp_warn", strconv.Quote(msg), "/", 30, http.SameSiteStrictMode)
 }
 
-func takeWarn(w http.ResponseWriter, r *http.Request) []string {
+func (s *Server) takeWarn(w http.ResponseWriter, r *http.Request) []string {
 	c, err := r.Cookie("cp_warn")
 	if err != nil {
 		return nil
 	}
-	http.SetCookie(w, &http.Cookie{Name: "cp_warn", Path: "/", MaxAge: -1})
+	s.setCookie(w, "cp_warn", "", "/", -1, http.SameSiteStrictMode)
 	v, err := strconv.Unquote(c.Value)
 	if err != nil || v == "" {
 		return nil
@@ -156,7 +156,7 @@ func (s *Server) siteTabGet(tab string) http.HandlerFunc {
 		}
 		d := s.tabData(r.Context(), *site, tab)
 		d.Saved = r.URL.Query().Get("saved") == "1"
-		d.Warnings = takeWarn(w, r)
+		d.Warnings = s.takeWarn(w, r)
 		if tab == "extra" {
 			st, _ := s.st.Settings(r.Context())
 			p, _ := s.st.PKI(r.Context())

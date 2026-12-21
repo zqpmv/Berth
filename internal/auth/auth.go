@@ -66,7 +66,11 @@ func VerifyPassword(hash, pw string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	if len(want) == 0 || len(want) > 1024 {
+		return false, errors.New("bad hash length")
+	}
+	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))) //nolint:gosec // G115: bounded above
+
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
@@ -75,7 +79,7 @@ func VerifyPassword(hash, pw string) (bool, error) {
 var dummyHash, _ = HashPassword("timing-equalizer-not-a-password")
 
 // DummyVerify burns the same time as a real verification.
-func DummyVerify(pw string) { VerifyPassword(dummyHash, pw) }
+func DummyVerify(pw string) { _, _ = VerifyPassword(dummyHash, pw) }
 
 // Token returns a random 32-byte hex token.
 func Token() string {

@@ -164,6 +164,9 @@ func TestUsersRolesTOTPAndTokens(t *testing.T) {
 		t.Fatalf("2fa start: %d", resp.StatusCode)
 	}
 	resp, body := e.do(t, "GET", "/account", nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("account page: %d", resp.StatusCode)
+	}
 	m := secretRe.FindStringSubmatch(body)
 	if m == nil {
 		t.Fatalf("no TOTP secret on account page:\n%s", body)
@@ -391,7 +394,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			id, sec = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
 		}
 		if id != "berth" || sec != "s3cret" {
-			http.Error(w, `{"error":"invalid_client"}`, 401)
+			http.Error(w, `{"error":"invalid_client"}`, http.StatusUnauthorized)
 			return
 		}
 		p.mu.Lock()
@@ -426,7 +429,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 		groups := p.groups
 		p.mu.Unlock()
 		if !ok {
-			http.Error(w, "invalid token", 401)
+			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -552,7 +555,7 @@ func TestOIDCLogin(t *testing.T) {
 	idp.mu.Unlock()
 	// A tampered state is refused.
 	c := e.as()
-	resp, _ = c.do(t, "GET", "/auth/oidc/start", nil, nil)
+	_, _ = c.do(t, "GET", "/auth/oidc/start", nil, nil)
 	if resp, _ := c.do(t, "GET", "/auth/oidc/callback?code=x&state=forged", nil, nil); resp.StatusCode == 303 {
 		t.Fatal("forged state accepted")
 	}

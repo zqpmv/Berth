@@ -138,7 +138,12 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request) {
 			s.usersFail(w, r, T(lang, "err.password_short"), nil)
 			return
 		}
-		u.PasswordHash, _ = auth.HashPassword(pw)
+		hash, err := auth.HashPassword(pw)
+		if err != nil {
+			s.usersFail(w, r, err.Error(), nil)
+			return
+		}
+		u.PasswordHash = hash
 	case "reset_2fa":
 		u.TOTPEnabled, u.TOTPSecret, u.RecoveryCodes = false, nil, nil
 	case "unlink_oidc":
@@ -164,7 +169,10 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/users?ok=saved")
 		return
 	case "logout":
-		s.st.DeleteUserSessions(r.Context(), u.ID)
+		if err := s.st.DeleteUserSessions(r.Context(), u.ID); err != nil {
+			s.usersFail(w, r, err.Error(), nil)
+			return
+		}
 		s.auditLog(r, "user.logout_all", u.Username, "")
 		s.redirect(w, r, "/users?ok=saved")
 		return
@@ -183,7 +191,10 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request) {
 	// A disabled account, a new password or a reset second factor ends
 	// every session of that user.
 	if op := r.FormValue("op"); op == "disable" || op == "password" || op == "reset_2fa" {
-		s.st.DeleteUserSessions(r.Context(), u.ID)
+		if err := s.st.DeleteUserSessions(r.Context(), u.ID); err != nil {
+			s.usersFail(w, r, err.Error(), nil)
+			return
+		}
 	}
 	details := r.FormValue("op")
 	if details == "role" {
@@ -195,7 +206,10 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) tokenRevokeAny(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	s.st.DeleteToken(r.Context(), id, 0)
+	if err := s.st.DeleteToken(r.Context(), id, 0); err != nil {
+		s.usersFail(w, r, err.Error(), nil)
+		return
+	}
 	s.auditLog(r, "token.revoke", strconv.FormatInt(id, 10), "")
 	s.redirect(w, r, "/users?ok=saved#tokens")
 }
@@ -291,14 +305,22 @@ func (s *Server) accountPassword(w http.ResponseWriter, r *http.Request) {
 		s.accountFail(w, r, T(lang, "err.password_mismatch"))
 		return
 	}
-	u.PasswordHash, _ = auth.HashPassword(pw)
+	hash, err := auth.HashPassword(pw)
+	if err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
+	u.PasswordHash = hash
 	if err := s.st.UpdateUser(r.Context(), u); err != nil {
 		s.accountFail(w, r, err.Error())
 		return
 	}
 	// Other browsers are signed out; this one keeps its session.
 	if sess := currentSession(r); sess != nil {
-		s.st.DeleteUserSessionsExcept(r.Context(), u.ID, sess.ID)
+		if err := s.st.DeleteUserSessionsExcept(r.Context(), u.ID, sess.ID); err != nil {
+			s.accountFail(w, r, err.Error())
+			return
+		}
 	}
 	s.auditLog(r, "account.password", u.Username, "")
 	s.redirect(w, r, "/account?ok=1")
@@ -316,7 +338,10 @@ func (s *Server) totpStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.TOTPSecret = sealed
-	s.st.UpdateUser(r.Context(), u)
+	if err := s.st.UpdateUser(r.Context(), u); err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
 	s.redirect(w, r, "/account#2fa")
 }
 
@@ -334,7 +359,7 @@ func (s *Server) totpQR(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(png)
+	_, _ = w.Write(png)
 }
 
 func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
@@ -368,7 +393,10 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 	if !u.TOTPEnabled {
 		// Cancel an unfinished enrolment.
 		u.TOTPSecret = nil
-		s.st.UpdateUser(r.Context(), u)
+		if err := s.st.UpdateUser(r.Context(), u); err != nil {
+			s.accountFail(w, r, err.Error())
+			return
+		}
 		s.redirect(w, r, "/account")
 		return
 	}
@@ -378,7 +406,10 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u.TOTPEnabled, u.TOTPSecret, u.RecoveryCodes = false, nil, nil
-	s.st.UpdateUser(r.Context(), u)
+	if err := s.st.UpdateUser(r.Context(), u); err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
 	s.auditLog(r, "account.2fa_disable", u.Username, "")
 	s.redirect(w, r, "/account?ok=1")
 }
@@ -395,7 +426,10 @@ func (s *Server) recoveryRegen(w http.ResponseWriter, r *http.Request) {
 	}
 	codes, hashes := auth.NewRecoveryCodes(10)
 	u.RecoveryCodes = hashes
-	s.st.UpdateUser(r.Context(), u)
+	if err := s.st.UpdateUser(r.Context(), u); err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
 	s.auditLog(r, "account.recovery_codes", u.Username, "")
 	d := s.accountData(r)
 	d.NewCodes = codes
@@ -404,7 +438,10 @@ func (s *Server) recoveryRegen(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) sessionRevoke(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
-	s.st.DeleteUserSession(r.Context(), u.ID, r.PathValue("id"))
+	if err := s.st.DeleteUserSession(r.Context(), u.ID, r.PathValue("id")); err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
 	s.auditLog(r, "account.session_revoke", u.Username, "")
 	s.redirect(w, r, "/account#sessions")
 }
@@ -440,7 +477,10 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) tokenRevoke(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	s.st.DeleteToken(r.Context(), id, currentUser(r).ID)
+	if err := s.st.DeleteToken(r.Context(), id, currentUser(r).ID); err != nil {
+		s.accountFail(w, r, err.Error())
+		return
+	}
 	s.auditLog(r, "token.revoke", strconv.FormatInt(id, 10), "")
 	s.redirect(w, r, "/account#tokens")
 }

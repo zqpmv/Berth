@@ -35,12 +35,12 @@ func (s *Server) tlsAsk(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, h := range site.Hosts {
 			if h == d {
-				w.Write([]byte("ok"))
+				_, _ = w.Write([]byte("ok"))
 				return
 			}
 			if suffix, ok := strings.CutPrefix(h, "*."); ok && site.Opts.OnDemandTLS {
 				if label, ok := strings.CutSuffix(d, "."+suffix); ok && label != "" && !strings.Contains(label, ".") {
-					w.Write([]byte("ok"))
+					_, _ = w.Write([]byte("ok"))
 					return
 				}
 			}

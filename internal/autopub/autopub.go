@@ -256,7 +256,9 @@ func (r *Reconciler) Reconcile(ctx context.Context) Result {
 		r.log.Warn("auto-publish failed", "err", err)
 		return res
 	}
-	r.st.Audit(ctx, store.AuditEntry{Username: Actor.Username, Action: "site.autopublish", Target: strings.Join(names, ", ")})
+	if err := r.st.Audit(ctx, store.AuditEntry{Username: Actor.Username, Action: "site.autopublish", Target: strings.Join(names, ", ")}); err != nil {
+		r.log.Error("audit write failed", "err", err)
+	}
 	r.log.Info("auto-publish", "created", res.Created, "updated", res.Updated, "paused", res.Paused)
 	return res
 }

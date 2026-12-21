@@ -337,7 +337,7 @@ func (s *Server) loadToken(r *http.Request, tok string) *http.Request {
 	if !auth.RoleAtLeast(t.Role, u.Role) {
 		u.Role = t.Role
 	}
-	s.st.TouchToken(ctx, t.ID)
+	s.logErr("token touch failed", s.st.TouchToken(ctx, t.ID))
 	ctx = context.WithValue(ctx, ctxUser, u)
 	ctx = context.WithValue(ctx, ctxToken, t)
 	return r.WithContext(ctx)
@@ -381,14 +381,19 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID int
 	if err := s.st.CreateSession(r.Context(), sess, s.clientIP(r), r.UserAgent()); err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true,
-		Secure: !s.cfg.DevNoSecure, SameSite: http.SameSiteStrictMode, Expires: sess.ExpiresAt})
+	s.setCookie(w, sessionCookie, tok, "/", int(s.cfg.SessionTTL.Seconds()), http.SameSiteStrictMode)
 	return nil
 }
 
 func (s *Server) clearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", HttpOnly: true,
-		Secure: !s.cfg.DevNoSecure, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	s.setCookie(w, sessionCookie, "", "/", -1, http.SameSiteStrictMode)
+}
+
+// setCookie sets every panel cookie: HttpOnly always, Secure unless the
+// panel runs without TLS in development (PANEL_INSECURE_COOKIES).
+func (s *Server) setCookie(w http.ResponseWriter, name, value, path string, maxAge int, sameSite http.SameSite) {
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: path, MaxAge: maxAge, //nolint:gosec // G124: Secure is off only in explicit dev mode
+		HttpOnly: true, Secure: !s.cfg.DevNoSecure, SameSite: sameSite})
 }
 
 // requireRole redirects to setup/login and enforces roles.
@@ -461,6 +466,41 @@ func (s *Server) auditLog(r *http.Request, action, target, details string) {
 		Action: action, Target: target, Details: details}); err != nil {
 		s.log.Error("audit write failed", "err", err)
 	}
+}
+
+// record writes an audit entry; a failed write is logged, never shown to the user.
+func (s *Server) record(ctx context.Context, e store.AuditEntry) {
+	if err := s.st.Audit(ctx, e); err != nil {
+		s.log.Error("audit write failed", "action", e.Action, "err", err)
+	}
+}
+
+// logErr logs a failure of a best-effort step that must not stop the request.
+func (s *Server) logErr(msg string, err error) {
+	if err != nil {
+		s.log.Warn(msg, "err", err)
+	}
+}
+
+// parseForm parses a urlencoded or multipart form of at most maxMemory bytes
+// held in memory; on a broken or oversized body it answers 400 and returns false.
+func (s *Server) parseForm(w http.ResponseWriter, r *http.Request, maxMemory int64) bool {
+	err := r.ParseMultipartForm(maxMemory)
+	if err == nil || errors.Is(err, http.ErrNotMultipart) {
+		return true
+	}
+	s.fail(w, r, http.StatusBadRequest, err.Error())
+	return false
+}
+
+// dbFailed answers 500 when err is set and reports whether it did.
+func (s *Server) dbFailed(w http.ResponseWriter, r *http.Request, err error) bool {
+	if err == nil {
+		return false
+	}
+	s.log.Error("request failed", "path", r.URL.Path, "err", err)
+	s.fail(w, r, http.StatusInternalServerError, err.Error())
+	return true
 }
 
 // ---------- rendering ----------
@@ -547,7 +587,7 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "db: "+err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	w.Write([]byte("ok"))
+	_, _ = w.Write([]byte("ok"))
 }
 
 func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
@@ -557,7 +597,7 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 		ok = ok || x == l
 	}
 	if ok {
-		http.SetCookie(w, &http.Cookie{Name: "lang", Value: l, Path: "/", MaxAge: 365 * 24 * 3600, SameSite: http.SameSiteLaxMode, Secure: !s.cfg.DevNoSecure})
+		s.setCookie(w, "lang", l, "/", 365*24*3600, http.SameSiteLaxMode)
 	}
 	http.Redirect(w, r, safeBack(r), http.StatusSeeOther)
 }
@@ -574,5 +614,3 @@ func safeBack(r *http.Request) string {
 	}
 	return "/"
 }
-
-var errBadForm = errors.New("bad form")

@@ -4,7 +4,6 @@
 package backup
 
 import (
-	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -59,12 +58,10 @@ func seal(plain []byte, password string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out bytes.Buffer
-	out.WriteString(magic)
-	binary.Write(&out, binary.BigEndian, uint32(len(hb)))
-	out.Write(hb)
-	out.Write(aead.Seal(nil, h.Nonce, plain, hb))
-	return out.Bytes(), nil
+	out := append([]byte(magic), 0, 0, 0, 0)
+	binary.BigEndian.PutUint32(out[len(magic):], uint32(len(hb))) //nolint:gosec // G115: the header is a few hundred bytes
+	out = append(out, hb...)
+	return aead.Seal(out, h.Nonce, plain, hb), nil
 }
 
 func open(data []byte, password string) ([]byte, header, error) {

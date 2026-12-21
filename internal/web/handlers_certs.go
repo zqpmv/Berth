@@ -3,11 +3,11 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -186,7 +186,9 @@ func (s *Server) certsFail(w http.ResponseWriter, r *http.Request, err error) {
 // certUpload stores an uploaded certificate (+chain) and its key.
 func (s *Server) certUpload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	r.ParseMultipartForm(2 * maxUpload)
+	if !s.parseForm(w, r, 2*maxUpload) {
+		return
+	}
 	if !s.cfg.Applier.CanStoreSecrets() {
 		s.certsFail(w, r, secret.ErrNoKey)
 		return
@@ -224,7 +226,7 @@ func (s *Server) certUpload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err != nil {
-		s.st.DeleteBlobs(ctx, blobs...)
+		s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, blobs...))
 		s.certsFail(w, r, err)
 		return
 	}
@@ -260,9 +262,8 @@ func (s *Server) certDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) certWarnSave(w http.ResponseWriter, r *http.Request) {
-	var days int
-	fmt.Sscanf(r.FormValue("warn_days"), "%d", &days)
-	if days < 1 || days > 365 {
+	days, err := strconv.Atoi(strings.TrimSpace(r.FormValue("warn_days")))
+	if err != nil || days < 1 || days > 365 {
 		s.certsFail(w, r, errors.New("1–365"))
 		return
 	}

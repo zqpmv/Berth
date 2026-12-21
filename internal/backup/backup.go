@@ -138,7 +138,7 @@ func (s *Service) create(ctx context.Context, password string) ([]byte, Manifest
 	if err != nil {
 		return nil, m, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	for _, t := range names {
 		data, n, err := s.dumpTable(ctx, tx, t, tables[t])
 		if err != nil {
@@ -190,7 +190,7 @@ func (s *Service) dumpTable(ctx context.Context, tx *sql.Tx, t string, cols []co
 	for i, c := range cols {
 		q[i] = "`" + c.name + "`"
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(q, ", ")+" FROM `"+t+"`")
+	rows, err := tx.QueryContext(ctx, "SELECT "+strings.Join(q, ", ")+" FROM `"+t+"`") //nolint:gosec // G202: names come from information_schema
 	if err != nil {
 		return nil, 0, err
 	}
@@ -428,12 +428,12 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, act
 	if err != nil {
 		return m, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	if _, err := tx.ExecContext(ctx, "SET FOREIGN_KEY_CHECKS = 0"); err != nil {
 		return m, err
 	}
 	for t := range tables {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM `"+t+"`"); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM `"+t+"`"); err != nil { //nolint:gosec // G202: names come from information_schema
 			return m, fmt.Errorf("clear %s: %w", t, err)
 		}
 	}
@@ -467,7 +467,8 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, act
 				}
 			}
 			ph := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
-			if _, err := tx.ExecContext(ctx, "INSERT INTO `"+rs.table+"` ("+strings.Join(q, ", ")+") VALUES ("+ph+")", args...); err != nil {
+			// Table and column names were checked against information_schema above.
+			if _, err := tx.ExecContext(ctx, "INSERT INTO `"+rs.table+"` ("+strings.Join(q, ", ")+") VALUES ("+ph+")", args...); err != nil { //nolint:gosec // G202
 				return m, fmt.Errorf("restore %s: %w", rs.table, err)
 			}
 		}

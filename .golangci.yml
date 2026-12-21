@@ -27,3 +27,8 @@ formatters:
   enable:
     - gofmt
     - goimports
+
+issues:
+  # Show every finding, not the first 50 per linter / 3 of a kind.
+  max-issues-per-linter: 0
+  max-same-issues: 0

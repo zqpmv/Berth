@@ -434,8 +434,7 @@ func ExtractFragment(adapted []byte, fragment string) (*model.Compiled, error) {
 		}
 	}
 	var listen []string
-	json.Unmarshal(srv["listen"], &listen)
-	if len(listen) != 1 || listen[0] != ":80" {
+	if err := json.Unmarshal(srv["listen"], &listen); err != nil || len(listen) != 1 || listen[0] != ":80" {
 		return nil, fmt.Errorf("the fragment changes the listen address")
 	}
 	type route struct {
@@ -447,11 +446,17 @@ func ExtractFragment(adapted []byte, fragment string) (*model.Compiled, error) {
 			return false
 		}
 		var hosts []string
-		json.Unmarshal(r.Match[0]["host"], &hosts)
+		if err := json.Unmarshal(r.Match[0]["host"], &hosts); err != nil {
+			return false
+		}
 		return len(hosts) == 1 && hosts[0] == FragmentHost
 	}
 	var routes []route
-	json.Unmarshal(srv["routes"], &routes)
+	if raw, ok := srv["routes"]; ok {
+		if err := json.Unmarshal(raw, &routes); err != nil {
+			return nil, fmt.Errorf("fragment routes: %w", err)
+		}
+	}
 	c := &model.Compiled{}
 	switch {
 	case len(routes) == 0, len(routes) == 1 && ourHost(routes[0]) && len(routes[0].Handle) == 0:
@@ -465,7 +470,9 @@ func ExtractFragment(adapted []byte, fragment string) (*model.Compiled, error) {
 		var e struct {
 			Routes []route `json:"routes"`
 		}
-		json.Unmarshal(raw, &e)
+		if err := json.Unmarshal(raw, &e); err != nil {
+			return nil, fmt.Errorf("fragment error routes: %w", err)
+		}
 		var out []json.RawMessage
 		for _, r := range e.Routes {
 			if !ourHost(r) {
@@ -477,8 +484,7 @@ func ExtractFragment(adapted []byte, fragment string) (*model.Compiled, error) {
 					Handler string            `json:"handler"`
 					Routes  []json.RawMessage `json:"routes"`
 				}
-				json.Unmarshal(h, &sub)
-				if sub.Handler != "subroute" {
+				if err := json.Unmarshal(h, &sub); err != nil || sub.Handler != "subroute" {
 					return nil, fmt.Errorf("unexpected error handler %q", sub.Handler)
 				}
 				out = append(out, sub.Routes...)
@@ -489,7 +495,9 @@ func ExtractFragment(adapted []byte, fragment string) (*model.Compiled, error) {
 		}
 	}
 	if raw, ok := srv["named_routes"]; ok {
-		json.Unmarshal(raw, &c.NamedRoutes)
+		if err := json.Unmarshal(raw, &c.NamedRoutes); err != nil {
+			return nil, fmt.Errorf("fragment named routes: %w", err)
+		}
 	}
 	if err := checkPolicy(c); err != nil {
 		return nil, err

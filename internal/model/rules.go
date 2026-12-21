@@ -230,7 +230,7 @@ var ForwardAuthPresets = map[string]ForwardAuth{
 			"X-Authentik-Meta-Provider", "X-Authentik-Meta-App", "X-Authentik-Meta-Version"}},
 	"tinyauth": {Preset: "tinyauth", Upstream: "tinyauth:3000", URI: "/api/auth/caddy",
 		CopyHeaders: []string{"Remote-User", "Remote-Name", "Remote-Email", "Remote-Groups"}},
-	"oauth2-proxy": {Preset: "oauth2-proxy", Upstream: "oauth2-proxy:4180", URI: "/oauth2/auth",
+	"oauth2-proxy": {Preset: "oauth2-proxy", Upstream: "oauth2-proxy:4180", URI: "/oauth2/auth", //nolint:gosec // G101: a preset name, not a credential
 		PassPrefix:   "/oauth2/*",
 		PassHeaderUp: []HeaderOp{{Op: "set", Name: "X-Real-IP", Value: "{remote_host}"}, {Op: "set", Name: "X-Forwarded-Uri", Value: "{uri}"}},
 		HeaderUp:     []HeaderOp{{Op: "set", Name: "X-Real-IP", Value: "{remote_host}"}},

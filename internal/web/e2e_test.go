@@ -144,7 +144,7 @@ func setupWith(t *testing.T, containers []discovery.Container) *env {
 	}
 	st.SaveSettings(ctx, s)
 
-	var logw io.Writer = io.Discard
+	logw := io.Writer(io.Discard)
 	if os.Getenv("PANEL_TEST_LOG") == "1" {
 		logw = os.Stderr
 	}
@@ -364,7 +364,7 @@ func TestFirstRunPublishAndRollback(t *testing.T) {
 	resp, body = e.do(t, "POST", "/sites", url.Values{"_csrf": {csrf}, "name": {"pub"}, "hosts": {"blog.example.com"},
 		"upstreams": {"blog:80"}, "scheme": {"http"}, "tls": {"public_acme"}, "enabled": {"on"}}, nil)
 	if resp.StatusCode != 422 {
-		t.Fatalf("offline public ACME should be refused, got %d", resp.StatusCode)
+		t.Fatalf("offline public ACME should be refused, got %d\n%s", resp.StatusCode, body)
 	}
 
 	// Audit log has entries; logout-all kills the session.

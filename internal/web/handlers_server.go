@@ -116,8 +116,8 @@ func parseErrorPages(r *http.Request) []model.ErrorPage {
 	return out
 }
 
+// parseServerForm reads the form; the caller has parsed it.
 func parseServerForm(r *http.Request, cur model.ServerOptions) model.ServerOptions {
-	r.ParseForm()
 	o := model.ServerOptions{
 		Debug: r.FormValue("debug") == "on", DefaultBind: words(r, "default_bind"),
 		GracePeriod: trimmed(r, "grace_period"), ShutdownDelay: trimmed(r, "shutdown_delay"),
@@ -149,6 +149,9 @@ func parseServerForm(r *http.Request, cur model.ServerOptions) model.ServerOptio
 
 func (s *Server) serverSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	if !s.parseForm(w, r, 1<<20) {
+		return
+	}
 	st, _ := s.st.Settings(ctx)
 	o := parseServerForm(r, st.Server)
 	d := s.serverData(ctx, o)
@@ -553,7 +556,7 @@ func (s *Server) importPage(w http.ResponseWriter, r *http.Request) {
 // compiles every imported site; sites Caddy refuses are dropped with a note.
 func (s *Server) buildImport(ctx context.Context, text string) (*importer.Plan, error) {
 	if _, _, err := s.cfg.Caddy.Adapt(ctx, []byte(text), "text/caddyfile"); err != nil {
-		return nil, fmt.Errorf("Caddy: %v", err)
+		return nil, fmt.Errorf("caddy: %v", err)
 	}
 	st, _ := s.st.Settings(ctx)
 	snippets, _ := s.st.Snippets(ctx)

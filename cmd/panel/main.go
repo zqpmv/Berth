@@ -37,7 +37,7 @@ func env(k, def string) string {
 // envSecret reads KEY_FILE (Docker secret) or KEY.
 func envSecret(k string) (string, error) {
 	if f := os.Getenv(k + "_FILE"); f != "" {
-		b, err := os.ReadFile(f)
+		b, err := os.ReadFile(f) //nolint:gosec // G703: the path is set by the operator (Docker secret)
 		if err != nil {
 			return "", fmt.Errorf("%s_FILE: %w", k, err)
 		}
@@ -109,17 +109,20 @@ func run(log *slog.Logger) error {
 		if strings.HasPrefix(want, "unix/") && !strings.Contains(want, "|") {
 			want += "|0660"
 		}
+		changed := false
 		if s.AdminListen != want {
-			s.AdminListen = want
-			st.SaveSettings(ctx, s)
+			s.AdminListen, changed = want, true
 		}
 		if ask := env("PANEL_ASK_URL", "http://panel:8080/tls/ask"); s.OnDemandAsk != ask {
-			s.OnDemandAsk = ask
-			st.SaveSettings(ctx, s)
+			s.OnDemandAsk, changed = ask, true
 		}
 		if up := env("PANEL_UPSTREAM", ""); up != "" && s.PanelUpstream != up {
-			s.PanelUpstream = up
-			st.SaveSettings(ctx, s)
+			s.PanelUpstream, changed = up, true
+		}
+		if changed {
+			if err := st.SaveSettings(ctx, s); err != nil {
+				return fmt.Errorf("save settings from environment: %w", err)
+			}
 		}
 	}
 
@@ -178,7 +181,9 @@ func run(log *slog.Logger) error {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				st.PurgeExpiredSessions(context.Background())
+				if err := st.PurgeExpiredSessions(context.Background()); err != nil {
+					log.Warn("session purge failed", "err", err)
+				}
 			}
 		}
 	}()
@@ -195,7 +200,9 @@ func run(log *slog.Logger) error {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		hs.Shutdown(sctx)
+		if err := hs.Shutdown(sctx); err != nil {
+			log.Warn("shutdown", "err", err)
+		}
 	}()
 	log.Info("berth listening", "version", version, "addr", hs.Addr, "caddy_admin", adminAddr, "network", network)
 	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

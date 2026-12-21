@@ -148,11 +148,11 @@ func Build(d model.Desired) ([]byte, error) {
 		for _, h := range s.Hosts {
 			hostsOf[srvName][h] = true
 		}
-		switch {
-		case ch.Mode == model.TLSNone:
+		switch ch.Mode {
+		case model.TLSNone:
 			httpRoutes = append(httpRoutes, r)
 			return nil
-		case ch.Mode == model.TLSCustom:
+		case model.TLSCustom:
 			s.CertID = ch.Cert
 			c.custom = append(c.custom, s)
 			c.usedCert[ch.Cert] = true
@@ -684,7 +684,7 @@ func siteRoute(s model.Site, filesDir string) obj {
 		}
 		if len(c.Errors) > 0 {
 			var er []json.RawMessage
-			json.Unmarshal(c.Errors, &er)
+			_ = json.Unmarshal(c.Errors, &er) // written by CompileFragment, checked there
 			for _, r := range er {
 				errRoutes = append(errRoutes, r)
 			}

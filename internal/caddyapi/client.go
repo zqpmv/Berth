@@ -50,14 +50,16 @@ func New(addr string) *Client {
 	return &Client{base: strings.TrimRight(addr, "/"), hc: &http.Client{Timeout: 60 * time.Second}}
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr map[string]string) (*http.Response, []byte, error) {
+// do sends one request and returns the status, headers and body; the
+// response body is always read and closed here.
+func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr map[string]string) (int, http.Header, []byte, error) {
 	var r io.Reader
 	if body != nil {
 		r = bytes.NewReader(body)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, r)
 	if err != nil {
-		return nil, nil, err
+		return 0, nil, nil, err
 	}
 	// Caddy enforces Host/Origin checks on the admin endpoint; a fixed
 	// Host is accepted for unix sockets.
@@ -70,20 +72,20 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, hdr m
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
-		return nil, nil, err
+		return 0, nil, nil, err
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return resp, nil, err
+		return resp.StatusCode, resp.Header, nil, err
 	}
 	if resp.StatusCode == http.StatusPreconditionFailed {
-		return resp, data, ErrPreconditionFailed
+		return resp.StatusCode, resp.Header, data, ErrPreconditionFailed
 	}
 	if resp.StatusCode >= 400 {
-		return resp, data, &APIError{Status: resp.StatusCode, Message: errMessage(data)}
+		return resp.StatusCode, resp.Header, data, &APIError{Status: resp.StatusCode, Message: errMessage(data)}
 	}
-	return resp, data, nil
+	return resp.StatusCode, resp.Header, data, nil
 }
 
 func errMessage(data []byte) string {
@@ -102,11 +104,11 @@ func errMessage(data []byte) string {
 
 // Config returns the running config and its Etag.
 func (c *Client) Config(ctx context.Context) ([]byte, string, error) {
-	resp, data, err := c.do(ctx, http.MethodGet, "/config/", nil, nil)
+	_, h, data, err := c.do(ctx, http.MethodGet, "/config/", nil, nil)
 	if err != nil {
 		return nil, "", err
 	}
-	return data, resp.Header.Get("Etag"), nil
+	return data, h.Get("Etag"), nil
 }
 
 // Load replaces the whole config. If ifMatch is non-empty it is sent as
@@ -117,7 +119,7 @@ func (c *Client) Load(ctx context.Context, cfg []byte, ifMatch string) error {
 	if ifMatch != "" {
 		hdr["If-Match"] = ifMatch
 	}
-	_, _, err := c.do(ctx, http.MethodPost, "/load", cfg, hdr)
+	_, _, _, err := c.do(ctx, http.MethodPost, "/load", cfg, hdr)
 	return err
 }
 
@@ -130,7 +132,7 @@ func (c *Client) Replace(ctx context.Context, cfg []byte, ifMatch string) error 
 	if ifMatch != "" {
 		hdr["If-Match"] = ifMatch
 	}
-	_, _, err := c.do(ctx, http.MethodPost, "/config/", cfg, hdr)
+	_, _, _, err := c.do(ctx, http.MethodPost, "/config/", cfg, hdr)
 	return err
 }
 
@@ -153,7 +155,7 @@ func (c *Client) LoadRetry(ctx context.Context, cfg []byte) error {
 
 // Adapt converts a config in another format (e.g. Caddyfile) to JSON.
 func (c *Client) Adapt(ctx context.Context, body []byte, contentType string) (json.RawMessage, []string, error) {
-	_, data, err := c.do(ctx, http.MethodPost, "/adapt", body, map[string]string{"Content-Type": contentType})
+	_, _, data, err := c.do(ctx, http.MethodPost, "/adapt", body, map[string]string{"Content-Type": contentType})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -176,7 +178,7 @@ func (c *Client) Adapt(ctx context.Context, body []byte, contentType string) (js
 
 // ByID reads an object by its @id.
 func (c *Client) ByID(ctx context.Context, id string) (json.RawMessage, error) {
-	_, data, err := c.do(ctx, http.MethodGet, "/id/"+id, nil, nil)
+	_, _, data, err := c.do(ctx, http.MethodGet, "/id/"+id, nil, nil)
 	return data, err
 }
 
@@ -189,7 +191,7 @@ type Upstream struct {
 
 // Upstreams returns the global upstream pool status.
 func (c *Client) Upstreams(ctx context.Context) ([]Upstream, error) {
-	_, data, err := c.do(ctx, http.MethodGet, "/reverse_proxy/upstreams", nil, nil)
+	_, _, data, err := c.do(ctx, http.MethodGet, "/reverse_proxy/upstreams", nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +211,7 @@ type CA struct {
 
 // PKICA returns information about a CA (provisions "local" on first use).
 func (c *Client) PKICA(ctx context.Context, id string) (*CA, error) {
-	_, data, err := c.do(ctx, http.MethodGet, "/pki/ca/"+id, nil, nil)
+	_, _, data, err := c.do(ctx, http.MethodGet, "/pki/ca/"+id, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -225,12 +227,12 @@ func (c *Client) Ping(ctx context.Context) error {
 
 // Metrics returns Caddy's Prometheus metrics (admin endpoint /metrics).
 func (c *Client) Metrics(ctx context.Context) ([]byte, error) {
-	resp, data, err := c.do(ctx, http.MethodGet, "/metrics", nil, nil)
+	status, _, data, err := c.do(ctx, http.MethodGet, "/metrics", nil, nil)
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, &APIError{Status: resp.StatusCode, Message: errMessage(data)}
+	if status != http.StatusOK {
+		return nil, &APIError{Status: status, Message: errMessage(data)}
 	}
 	return data, nil
 }

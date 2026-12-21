@@ -128,7 +128,7 @@ func TestPKIFlow(t *testing.T) {
 		map[string][]byte{"root_cert": root.CertPEM, "root_key": root.KeyPEM,
 			"int_cert": other.Intermediate("x").CertPEM, "int_key": other.Intermediate("x").KeyPEM})
 	if resp.StatusCode != 422 {
-		t.Fatalf("foreign intermediate should be refused: %d", resp.StatusCode)
+		t.Fatalf("foreign intermediate should be refused: %d\n%s", resp.StatusCode, body)
 	}
 	resp, body = e.multipart(t, "/pki/ca", csrf, map[string]string{"new": "1", "id": "corp", "name": "Corp", "intermediate_lifetime": "30d"},
 		map[string][]byte{"root_cert": root.CertPEM, "root_key": root.KeyPEM, "int_cert": inter.CertPEM, "int_key": inter.KeyPEM})
@@ -161,7 +161,7 @@ func TestPKIFlow(t *testing.T) {
 		}
 	}
 	vs, _ := e.st.Versions(ctx, 1)
-	if strings.Contains(string(vs[0].Config), "PRIVATE KEY") {
+	if strings.Contains(vs[0].Config, "PRIVATE KEY") {
 		t.Fatal("private key leaked into stored config")
 	}
 	// CA in use cannot be deleted.
@@ -174,7 +174,7 @@ func TestPKIFlow(t *testing.T) {
 	resp, body = e.multipart(t, "/certs", csrf, map[string]string{"name": "files"},
 		map[string][]byte{"cert": files.CertPEM, "key": root.KeyPEM})
 	if resp.StatusCode != 422 {
-		t.Fatalf("mismatched key should be refused: %d", resp.StatusCode)
+		t.Fatalf("mismatched key should be refused: %d\n%s", resp.StatusCode, body)
 	}
 	resp, body = e.multipart(t, "/certs", csrf, map[string]string{"name": "files"},
 		map[string][]byte{"cert": files.CertPEM, "key": files.KeyPEM})
@@ -201,7 +201,7 @@ func TestPKIFlow(t *testing.T) {
 		t.Fatalf("wildcard: %d\n%s", resp.StatusCode, body)
 	}
 	site("a-wild", "a.wild.lan", url.Values{"tls": {"internal"}})
-	leaf, err = e.handshake(t, "a.wild.lan", nil)
+	_, err = e.handshake(t, "a.wild.lan", nil)
 	if err == nil {
 		t.Fatal("expected verification error without root")
 	}

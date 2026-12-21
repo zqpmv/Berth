@@ -90,7 +90,7 @@ func apiJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	enc.Encode(v)
+	_ = enc.Encode(v) // the status line is already out; nothing left to report to
 }
 
 func apiErr(w http.ResponseWriter, status int, msg string) {

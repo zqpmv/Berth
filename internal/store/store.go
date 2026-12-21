@@ -126,7 +126,7 @@ func (s *Store) CreateFirstAdmin(ctx context.Context, username, hash string) (in
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	var n int
 	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM users FOR UPDATE").Scan(&n); err != nil {
 		return 0, err
@@ -229,7 +229,9 @@ func scanUserRow(row scanner) (*User, error) {
 		return nil, err
 	}
 	if codes != "" {
-		json.Unmarshal([]byte(codes), &u.RecoveryCodes)
+		if err := json.Unmarshal([]byte(codes), &u.RecoveryCodes); err != nil {
+			return nil, fmt.Errorf("user %d recovery codes: %w", u.ID, err)
+		}
 	}
 	if last.Valid {
 		u.LastLogin = &last.Time
@@ -277,7 +279,7 @@ func (s *Store) CreateToken(ctx context.Context, t *APIToken) error {
 	return nil
 }
 
-const tokenCols = "t.id, t.user_id, u.username, t.name, t.token_hash, t.prefix, t.role, t.created_at, t.last_used_at, t.expires_at"
+const tokenCols = "t.id, t.user_id, u.username, t.name, t.token_hash, t.prefix, t.role, t.created_at, t.last_used_at, t.expires_at" //nolint:gosec // G101: column names, not a credential
 
 func scanToken(row scanner) (*APIToken, error) {
 	var t APIToken
@@ -565,7 +567,9 @@ func (s *Store) BlobIDs(ctx context.Context) ([]string, error) {
 	var out []string
 	for rows.Next() {
 		var id string
-		rows.Scan(&id)
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
 		out = append(out, id)
 	}
 	return out, rows.Err()
@@ -602,11 +606,15 @@ func (s *Store) AddBaseDomain(ctx context.Context, b model.BaseDomain) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	var n int
-	tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM base_domains").Scan(&n)
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM base_domains").Scan(&n); err != nil {
+		return err
+	}
 	if b.IsDefault || n == 0 {
-		tx.ExecContext(ctx, "UPDATE base_domains SET is_default = FALSE")
+		if _, err := tx.ExecContext(ctx, "UPDATE base_domains SET is_default = FALSE"); err != nil {
+			return err
+		}
 		b.IsDefault = true
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO base_domains (domain, default_tls, is_default) VALUES (?, ?, ?)",
@@ -679,7 +687,9 @@ func (s *Store) Site(ctx context.Context, id string) (*model.Site, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var h string
-		rows.Scan(&h)
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
 		st.Hosts = append(st.Hosts, h)
 	}
 	return st, rows.Err()
@@ -732,7 +742,7 @@ func (s *Store) SaveSite(ctx context.Context, st *model.Site) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	_, err = tx.ExecContext(ctx, `INSERT INTO sites (`+siteCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON DUPLICATE KEY UPDATE name=VALUES(name), enabled=VALUES(enabled), tls_mode=VALUES(tls_mode),
 		ca_id=VALUES(ca_id), issuer_id=VALUES(issuer_id), cert_id=VALUES(cert_id), fallback_internal=VALUES(fallback_internal),
@@ -764,7 +774,7 @@ func (s *Store) ReplaceAllSites(ctx context.Context, sites []model.Site) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // no-op after Commit
 	if _, err := tx.ExecContext(ctx, "DELETE FROM sites"); err != nil {
 		return err
 	}
