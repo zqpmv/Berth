@@ -12,7 +12,6 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/netip"
 	"path"
@@ -40,13 +39,16 @@ type Config struct {
 	Logger       *slog.Logger
 	Assets       fs.FS // contains templates/ and static/
 	TrustedProxy []netip.Prefix
-	SessionTTL   time.Duration
-	DevNoSecure  bool // only for local tests over plain http on non-localhost
-	CaddyNetwork string
-	DocsBase     string
-	StorageDir   string              // Caddy's data dir (…/caddy), mounted read-only for the inventory
-	AutoPublish  *autopub.Reconciler // nil without Docker
-	Backup       *backup.Service     // nil = backups not configured
+	// TrustedProxyHosts are proxies named by host (the Caddy container);
+	// their addresses are looked up and refreshed at run time.
+	TrustedProxyHosts []string
+	SessionTTL        time.Duration
+	DevNoSecure       bool // only for local tests over plain http on non-localhost
+	CaddyNetwork      string
+	DocsBase          string
+	StorageDir        string              // Caddy's data dir (…/caddy), mounted read-only for the inventory
+	AutoPublish       *autopub.Reconciler // nil without Docker
+	Backup            *backup.Service     // nil = backups not configured
 }
 
 // contextDetached keeps request values but outlives the request.
@@ -60,6 +62,8 @@ type Server struct {
 	pages   map[string]*template.Template
 	limiter *auth.Limiter
 	mux     *http.ServeMux
+
+	proxyHosts *proxyHosts
 
 	metricsMu   sync.Mutex
 	lastMetrics *obs.Snapshot
@@ -92,7 +96,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.DocsBase = "https://caddyserver.com/docs/"
 	}
 	s := &Server{cfg: cfg, st: cfg.Store, log: cfg.Logger, limiter: auth.NewLimiter(5, 15*time.Minute, 15*time.Minute),
-		mfa: newMFA(), oidc: newOIDCState()}
+		mfa: newMFA(), oidc: newOIDCState(), proxyHosts: newProxyHosts(cfg.TrustedProxyHosts)}
 	if err := s.parseTemplates(); err != nil {
 		return nil, err
 	}
@@ -277,6 +281,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Cross-Origin-Opener-Policy", "same-origin")
 
 	r = s.loadSession(r)
+	// Cap the body before anything parses it (the CSRF check reads the
+	// form): without a cap, a multipart upload to /login is spooled to
+	// memory and /tmp until the client stops sending.
+	if r.Body != nil && r.Body != http.NoBody {
+		r.Body = http.MaxBytesReader(w, r.Body, s.maxBody(r))
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead && !strings.HasPrefix(r.URL.Path, "/public/") && !isAPI(r) {
 		if !s.checkCSRF(r) {
 			s.fail(w, r, http.StatusForbidden, T(pickLang(r), "err.csrf"))
@@ -284,6 +294,24 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mux.ServeHTTP(w, r)
+}
+
+// Request body limits: sign-in forms are tiny, the panel's own forms carry
+// Caddyfile text and PEM files, only a backup restore is large.
+const (
+	maxBodyAnon = 1 << 20
+	maxBodyUser = 4 << 20
+)
+
+func (s *Server) maxBody(r *http.Request) int64 {
+	u := currentUser(r)
+	switch {
+	case u == nil:
+		return maxBodyAnon
+	case r.URL.Path == "/backups/restore" && auth.RoleAtLeast(u.Role, auth.RoleAdmin):
+		return backup.MaxSize + 1<<20
+	}
+	return maxBodyUser
 }
 
 func cacheStatic(h http.Handler) http.Handler {
@@ -414,39 +442,6 @@ func (s *Server) requireRole(role string, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
-}
-
-// clientIP uses X-Forwarded-For only when the direct peer is a trusted proxy
-// (Caddy); the right-most untrusted address wins.
-func (s *Server) clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	peer, err := netip.ParseAddr(host)
-	if err != nil || !s.trusted(peer) {
-		return host
-	}
-	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
-	for i := len(parts) - 1; i >= 0; i-- {
-		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
-		if err != nil {
-			break
-		}
-		if !s.trusted(a) {
-			return a.String()
-		}
-	}
-	return host
-}
-
-func (s *Server) trusted(a netip.Addr) bool {
-	for _, p := range s.cfg.TrustedProxy {
-		if p.Contains(a.Unmap()) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Server) actor(r *http.Request) apply.Actor {

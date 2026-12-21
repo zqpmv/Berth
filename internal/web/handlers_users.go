@@ -270,9 +270,24 @@ func (s *Server) accountFail(w http.ResponseWriter, r *http.Request, msg string)
 	s.render(w, http.StatusUnprocessableEntity, "account", s.page(r, "account", d))
 }
 
-// checkSecondFactor asks for the current password, or a TOTP code for an
-// account without a password (OIDC only).
-func (s *Server) reauth(r *http.Request, u *store.User) bool {
+// reauth asks for the current password, or a TOTP code for an account
+// without a password (OIDC only). It returns the message to show, "" when
+// the check passed.
+func (s *Server) reauth(r *http.Request, u *store.User) string {
+	lang, ip := pickLang(r), s.clientIP(r)
+	// The same limit as the login form: a stolen session must not allow
+	// unlimited guesses of the password or the 2FA code.
+	if blocked, until := s.limiter.Blocked(ip); blocked {
+		return T(lang, "login.blocked", until.Format("15:04"))
+	}
+	if !s.reauthOK(r, u) {
+		s.limiter.Fail(ip)
+		return T(lang, "ac.bad_current")
+	}
+	return ""
+}
+
+func (s *Server) reauthOK(r *http.Request, u *store.User) bool {
 	if u.PasswordHash != "" {
 		ok, _ := auth.VerifyPassword(u.PasswordHash, r.FormValue("current_password"))
 		return ok
@@ -293,11 +308,11 @@ func (s *Server) accountPassword(w http.ResponseWriter, r *http.Request) {
 	lang := pickLang(r)
 	u, _ := s.st.UserByID(r.Context(), currentUser(r).ID)
 	pw, pw2 := r.FormValue("password"), r.FormValue("password2")
-	switch {
-	case !s.reauth(r, u):
-		s.limiter.Fail(s.clientIP(r))
-		s.accountFail(w, r, T(lang, "ac.bad_current"))
+	if msg := s.reauth(r, u); msg != "" {
+		s.accountFail(w, r, msg)
 		return
+	}
+	switch {
 	case len([]rune(pw)) < auth.MinPasswordLen:
 		s.accountFail(w, r, T(lang, "err.password_short"))
 		return
@@ -400,9 +415,8 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/account")
 		return
 	}
-	if !s.reauth(r, u) {
-		s.limiter.Fail(s.clientIP(r))
-		s.accountFail(w, r, T(pickLang(r), "ac.bad_current"))
+	if msg := s.reauth(r, u); msg != "" {
+		s.accountFail(w, r, msg)
 		return
 	}
 	u.TOTPEnabled, u.TOTPSecret, u.RecoveryCodes = false, nil, nil
@@ -420,8 +434,8 @@ func (s *Server) recoveryRegen(w http.ResponseWriter, r *http.Request) {
 		s.redirect(w, r, "/account")
 		return
 	}
-	if !s.reauth(r, u) {
-		s.accountFail(w, r, T(pickLang(r), "ac.bad_current"))
+	if msg := s.reauth(r, u); msg != "" {
+		s.accountFail(w, r, msg)
 		return
 	}
 	codes, hashes := auth.NewRecoveryCodes(10)

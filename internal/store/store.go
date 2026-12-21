@@ -557,6 +557,31 @@ func (s *Store) DeleteBlobs(ctx context.Context, ids ...string) error {
 	return nil
 }
 
+// DeleteUnusedBlobs removes the blobs that no stored config version refers
+// to. A version's model snapshot names its certificates, keys and
+// credentials by blob ID; deleting one of them would make a rollback to that
+// version fail, so those blobs stay until the version itself is gone.
+func (s *Store) DeleteUnusedBlobs(ctx context.Context, ids ...string) error {
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		var used bool
+		// Blob IDs are UUIDs: a substring match cannot hit anything else.
+		err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM config_versions WHERE INSTR(model, ?) > 0)", id).Scan(&used)
+		if err != nil {
+			return err
+		}
+		if used {
+			continue
+		}
+		if err := s.DeleteBlobs(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // BlobIDs lists all blob IDs (for garbage collection).
 func (s *Store) BlobIDs(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT id FROM blobs")
@@ -889,10 +914,13 @@ type AuditEntry struct {
 	VersionID *int64
 }
 
-// Audit writes an audit record.
+// Audit writes an audit record. Every field is cut to its column size: a
+// record that is too long (a login attempt with a huge user name) must
+// still be written, not rejected.
 func (s *Store) Audit(ctx context.Context, e AuditEntry) error {
 	_, err := s.db.ExecContext(ctx, "INSERT INTO audit_log (user_id, username, ip, action, target, details, version_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		e.UserID, e.Username, e.IP, e.Action, truncate(e.Target, 255), e.Details, e.VersionID)
+		e.UserID, truncate(e.Username, 64), truncate(e.IP, 64), truncate(e.Action, 64), truncate(e.Target, 255),
+		truncate(e.Details, 16000), e.VersionID) // details is TEXT: 64 KiB
 	return err
 }
 
@@ -918,11 +946,18 @@ func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
 	return out, rows.Err()
 }
 
+// truncate cuts s to n characters (VARCHAR(n) counts characters, not
+// bytes) and drops invalid UTF-8, which the database would refuse.
 func truncate(s string, n int) string {
+	s = strings.ToValidUTF8(s, "")
 	if len(s) <= n {
 		return s
 	}
-	return s[:n]
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n])
 }
 
 // ---------- security settings (not part of config versions) ----------

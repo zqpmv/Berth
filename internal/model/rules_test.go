@@ -69,3 +69,59 @@ func TestOptionsValidate(t *testing.T) {
 		}
 	}
 }
+
+// Proxy and log options are written into Caddy's JSON without the fragment
+// policy, so the model itself must refuse anything that would read Caddy's
+// environment, its files or a stored secret.
+func TestNoSecretRefsInPlainOptions(t *testing.T) {
+	base := func() Site {
+		return Site{Name: "app", Hosts: []string{"app.home.lan"}, TLSMode: TLSInherit,
+			Upstreams: []Upstream{{Dial: "app:3000", Scheme: SchemeHTTP}}}
+	}
+	if err := func() error { s := base(); return s.Validate() }(); err != nil {
+		t.Fatalf("plain site: %v", err)
+	}
+	ok := base()
+	ok.Opts.Proxy.HeaderUp = []HeaderOp{{Op: "set", Name: "X-Real-IP", Value: "{remote_host}"}}
+	ok.Opts.Proxy.HeaderDown = []HeaderOp{{Op: "set", Name: "X-Upstream", Value: "{http.reverse_proxy.upstream.hostport}"}}
+	if err := ok.Validate(); err != nil {
+		t.Fatalf("ordinary placeholders must stay allowed: %v", err)
+	}
+	const blob = "0f0e0d0c-0000-4000-8000-000000000001"
+	bad := map[string]func(s *Site){
+		"header_down env": func(s *Site) {
+			s.Opts.Proxy.HeaderDown = []HeaderOp{{Op: "set", Name: "X-Leak", Value: "{env.CLOUDFLARE_API_TOKEN}"}}
+		},
+		"header_down file": func(s *Site) {
+			s.Opts.Proxy.HeaderDown = []HeaderOp{{Op: "add", Name: "X-Leak", Value: "{file./data/caddy/pki/authorities/local/root.key}"}}
+		},
+		"header_up env": func(s *Site) {
+			s.Opts.Proxy.HeaderUp = []HeaderOp{{Op: "set", Name: "X-Leak", Value: "a {env.HOME} b"}}
+		},
+		"header_up secret": func(s *Site) {
+			s.Opts.Proxy.HeaderUp = []HeaderOp{{Op: "set", Name: "X-Leak", Value: "cp-secret:" + blob}}
+		},
+		"health header":      func(s *Site) { s.Opts.Proxy.HealthHeaders = []KV{{Name: "X-Leak", Value: "{env.HOME}"}} },
+		"health header name": func(s *Site) { s.Opts.Proxy.HealthHeaders = []KV{{Name: "{env.HOME}", Value: "1"}} },
+		"health body":        func(s *Site) { s.Opts.Proxy.HealthBody = "{file./etc/passwd}" },
+		"health uri":         func(s *Site) { s.Opts.Proxy.HealthURI = "/{env.HOME}" },
+		"lb policy arg":      func(s *Site) { s.Opts.Proxy.LBPolicy, s.Opts.Proxy.LBPolicyArg = "header", "{env.HOME}" },
+		"adapt-time env":     func(s *Site) { s.Opts.Proxy.HeaderUp = []HeaderOp{{Op: "set", Name: "X-Leak", Value: "{$HOME}"}} },
+		"response header":    func(s *Site) { s.Opts.Headers.Response = []HeaderOp{{Op: "set", Name: "X-Leak", Value: "{env.HOME}"}} },
+		"log filter value": func(s *Site) {
+			s.Opts.Log.Filters = []LogFilter{{Field: "request>headers>X", Op: "replace", Value: "{env.HOME}"}}
+		},
+		"upstream sni":       func(s *Site) { s.Upstreams[0].TLSServerName = "{env.HOME}" },
+		"basic_auth blob id": func(s *Site) { s.Opts.Access.BasicAuth = []BasicUser{{Name: "bob", HashBlob: "x }\nrespond hi"}} },
+		"basic_auth blob ref": func(s *Site) {
+			s.Opts.Access.BasicAuth = []BasicUser{{Name: "bob", HashBlob: blob + " cp-secret:" + blob}}
+		},
+	}
+	for name, mutate := range bad {
+		s := base()
+		mutate(&s)
+		if err := s.Validate(); err == nil {
+			t.Errorf("%s: must be refused", name)
+		}
+	}
+}

@@ -234,10 +234,6 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	if e := r.FormValue("error"); e != "" {
-		deny("provider: "+e+" "+r.FormValue("error_description"), "")
-		return
-	}
 	state := r.FormValue("state")
 	s.oidc.mu.Lock()
 	pend, ok := s.oidc.pending[state]
@@ -245,7 +241,13 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	s.oidc.mu.Unlock()
 	ck, err := r.Cookie(oidcCookie)
 	if !ok || err != nil || time.Now().After(pend.expires) || auth.HashToken(ck.Value) != pend.cookie {
-		deny("invalid or expired state", "")
+		// Not a login this browser started: any page can make a visitor
+		// request this URL, so it must not count against their address.
+		s.loginError(w, r, http.StatusUnauthorized, T(lang, "oidc.denied", "invalid or expired state"))
+		return
+	}
+	if e := r.FormValue("error"); e != "" {
+		deny("provider: "+e+" "+r.FormValue("error_description"), "")
 		return
 	}
 	s.setCookie(w, oidcCookie, "", "/auth/oidc", -1, http.SameSiteLaxMode)

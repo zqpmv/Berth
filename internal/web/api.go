@@ -244,6 +244,20 @@ func (s *Server) putSite(r *http.Request, site model.Site, comment string) (mode
 	if err := s.checkTLSChoice(ctx, "en", siteChoice(site)); err != nil {
 		return site, http.StatusUnprocessableEntity, err
 	}
+	// basic_auth hashes are stored secrets: the API may keep or drop the
+	// site's users, never point one at another stored secret.
+	own := map[string]bool{}
+	if old, _ := s.st.Site(ctx, site.ID); old != nil {
+		for _, u := range old.Opts.Access.BasicAuth {
+			own[u.HashBlob] = true
+		}
+	}
+	for _, u := range site.Opts.Access.BasicAuth {
+		if !own[u.HashBlob] {
+			return site, http.StatusUnprocessableEntity,
+				fmt.Errorf("basic_auth user %s: hash_blob must belong to one of this site's existing users (passwords are set in the panel)", u.Name)
+		}
+	}
 	for _, h := range site.Hosts {
 		if owner, _ := s.st.HostOwner(ctx, h); owner != "" && owner != site.ID {
 			return site, http.StatusConflict, fmt.Errorf("host %s is already used by another site", h)

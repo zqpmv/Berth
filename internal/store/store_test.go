@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	_ "github.com/go-sql-driver/mysql"
 
@@ -133,5 +134,72 @@ func TestSettingsVersionsSessions(t *testing.T) {
 	bds, _ := s.BaseDomains(ctx)
 	if len(bds) != 1 || !bds[0].IsDefault {
 		t.Fatalf("base domains: %+v", bds)
+	}
+}
+
+// An audit record is always written: fields longer than their columns are
+// cut (on character boundaries), not rejected by the database. A login
+// attempt with a huge user name used to leave no trace at all.
+func TestAuditFitsColumns(t *testing.T) {
+	st := openTest(t)
+	ctx := context.Background()
+	long := strings.Repeat("a", 300)
+	cyr := strings.Repeat("я", 300) // 2 bytes per character
+	for _, e := range []store.AuditEntry{
+		{Username: long, IP: "203.0.113.7", Action: "login.failed"},
+		{Username: cyr, IP: long, Action: "login.failed", Target: cyr, Details: strings.Repeat("д", 40000)},
+		{Username: "bad\xffutf8", Action: long, Target: "ok\xc3"},
+	} {
+		if err := st.Audit(ctx, e); err != nil {
+			t.Fatalf("audit record refused: %v", err)
+		}
+	}
+	list, err := st.AuditLog(ctx, 10)
+	if err != nil || len(list) != 3 {
+		t.Fatalf("audit log: %d entries, %v", len(list), err)
+	}
+	for _, e := range list {
+		if n := len([]rune(e.Username)); n > 64 {
+			t.Errorf("username has %d characters", n)
+		}
+		if n := len([]rune(e.Target)); n > 255 {
+			t.Errorf("target has %d characters", n)
+		}
+		if !utf8.ValidString(e.Username) || !utf8.ValidString(e.Target) {
+			t.Errorf("invalid UTF-8 stored: %q %q", e.Username, e.Target)
+		}
+	}
+	var n int
+	st.DB().QueryRow("SELECT COUNT(*) FROM audit_log WHERE username = ?", strings.Repeat("я", 64)).Scan(&n)
+	if n != 1 {
+		t.Errorf("a 300-character Cyrillic name should be stored as its first 64 characters, found %d rows", n)
+	}
+}
+
+// Blobs that a stored version still refers to survive cleanup, so that
+// version can be rolled back to; unreferenced ones are deleted.
+func TestDeleteUnusedBlobs(t *testing.T) {
+	st := openTest(t)
+	ctx := context.Background()
+	put := func(name string) string {
+		id, err := st.PutBlob(ctx, store.Blob{Kind: "cert", Name: name, Data: []byte(name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	used, unused := put("used"), put("unused")
+	model := `{"pki":{"certs":[{"id":"c1","cert_blob":"` + used + `"}]}}`
+	if _, err := st.AddVersion(ctx, store.Version{Comment: "v", Config: "{}", Model: model, SHA256: "x", Status: "applied"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteUnusedBlobs(ctx, used, unused, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Blob(ctx, used); err != nil {
+		t.Fatalf("a blob referenced by a stored version was deleted: %v", err)
+	}
+	if _, err := st.Blob(ctx, unused); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the unreferenced blob should be gone: %v", err)
 	}
 }

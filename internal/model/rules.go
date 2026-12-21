@@ -282,6 +282,24 @@ func ValidName(s string) bool { return nameRe.MatchString(s) }
 // expose or dial into: the admin socket, certificates and keys, config.
 var ForbiddenPaths = []string{"/run/caddy", "/data", "/config", "/var/lib/caddy-panel", "/etc", "/proc", "/sys", "/root"}
 
+// secretRefs are the ways text in a Caddy config can pull in what a site
+// editor must not see: Caddy's environment, files of the Caddy container and
+// the panel's stored secrets.
+var secretRefs = []string{"{env.", "{file.", "{$", "cp-secret:"}
+
+// NoSecretRefs rejects text that refers to Caddy's environment ({env.*},
+// {$VAR}), to files ({file.*}) or to a stored secret (cp-secret:).
+func NoSecretRefs(what, text string) error {
+	for _, ref := range secretRefs {
+		if strings.Contains(text, ref) {
+			return fmt.Errorf("%s: %q is not allowed (it would expose Caddy's environment, files or stored secrets)", what, ref)
+		}
+	}
+	return nil
+}
+
+var blobIDRe = regexp.MustCompile(`^[0-9a-f-]{8,36}$`)
+
 // SafePath reports whether p is a clean absolute path outside ForbiddenPaths.
 func SafePath(p string) error {
 	if p == "" || !strings.HasPrefix(p, "/") || path.Clean(p) != p && path.Clean(p)+"/" != p {
@@ -403,7 +421,7 @@ func (o *SiteOptions) Validate() error {
 	}
 	a := o.Access
 	for _, u := range a.BasicAuth {
-		if u.Name == "" || strings.ContainsAny(u.Name, " \t\n{}\"`") || u.HashBlob == "" {
+		if u.Name == "" || strings.ContainsAny(u.Name, " \t\n{}\"`") || !blobIDRe.MatchString(u.HashBlob) {
 			return fmt.Errorf("basic_auth: invalid user %q", u.Name)
 		}
 	}
@@ -470,7 +488,7 @@ func (h HeaderOp) validate() error {
 	if strings.ContainsAny(h.Value, "\n\r`") {
 		return fmt.Errorf("header %s: value must be one line", h.Name)
 	}
-	return nil
+	return NoSecretRefs("header "+h.Name, h.Value)
 }
 
 func (c Cond) validate() error {

@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -424,11 +425,27 @@ func (s *Service) Restore(ctx context.Context, data []byte, password string, act
 	if err != nil {
 		return m, err
 	}
-	tx, err := s.st.DB().BeginTx(ctx, nil)
+	// FOREIGN_KEY_CHECKS is a session variable: a rollback does not reset it.
+	// The restore therefore runs on one dedicated connection, which gets the
+	// checks switched back on however the restore ends — or is thrown away
+	// if that fails — so it never returns to the pool with checks off (later
+	// deletes on it would not cascade).
+	conn, err := s.st.DB().Conn(ctx)
 	if err != nil {
 		return m, err
 	}
-	defer func() { _ = tx.Rollback() }() // no-op after Commit
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		_ = conn.Close()
+		return m, err
+	}
+	defer func() {
+		_ = tx.Rollback() // no-op after Commit
+		if _, err := conn.ExecContext(context.WithoutCancel(ctx), "SET FOREIGN_KEY_CHECKS = 1"); err != nil {
+			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		_ = conn.Close()
+	}()
 	if _, err := tx.ExecContext(ctx, "SET FOREIGN_KEY_CHECKS = 0"); err != nil {
 		return m, err
 	}

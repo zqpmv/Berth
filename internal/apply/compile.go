@@ -63,6 +63,9 @@ func (a *Applier) CompileOrder(ctx context.Context, s *model.Site, snippets []mo
 	if err := caddycfg.CheckFragmentText(frag, ids); err != nil {
 		return nil, &CompileError{Site: s.Name, Msg: err.Error(), Fragment: frag}
 	}
+	if err := caddycfg.CheckSecretRefs(frag, *s); err != nil {
+		return nil, &CompileError{Site: s.Name, Msg: err.Error(), Fragment: frag}
+	}
 	out, warns, err := a.caddy.Adapt(ctx, []byte(frag), "text/caddyfile")
 	if err != nil {
 		msg := err.Error()

@@ -117,7 +117,7 @@ var messages = map[string]map[string]string{
 		"st.from_container": "из контейнера %s", "st.from_labels": "из меток", "st.edit": "Сайт %s",
 		"st.delete_confirm": "Удалить сайт %s? Маршрут будет удалён из Caddy.",
 		"st.up":             "доступен", "st.down": "недоступен", "st.checking": "проверка…", "st.cert_ok": "до %s", "st.cert_none": "нет",
-		"st.cert_expiring": "истекает %s", "st.as_caddyfile": "Показать как Caddyfile", "st.saved": "Сохранено и применено.",
+		"st.cert_expiring": "истекает %s", "st.as_caddyfile": "Показать как Caddyfile", "st.saved": "Сохранено и применено.", "st.copy_note": "Копия сохранит правила, заголовки, настройки прокси, логов и доступа исходного сайта. Сайт создаётся выключенным.",
 		"st.basic": "Основное", "st.access": "Доступ", "st.advanced": "Дополнительно",
 		"st.advanced_soon": "Правила, заголовки, логи и фрагменты Caddyfile появятся на этапе 4.",
 		// preview
@@ -224,7 +224,7 @@ var messages = map[string]map[string]string{
 		"st.from_container": "from container %s", "st.from_labels": "from labels", "st.edit": "Site %s",
 		"st.delete_confirm": "Delete site %s? Its route will be removed from Caddy.",
 		"st.up":             "up", "st.down": "down", "st.checking": "checking…", "st.cert_ok": "until %s", "st.cert_none": "none",
-		"st.cert_expiring": "expires %s", "st.as_caddyfile": "Show as Caddyfile", "st.saved": "Saved and applied.",
+		"st.cert_expiring": "expires %s", "st.as_caddyfile": "Show as Caddyfile", "st.saved": "Saved and applied.", "st.copy_note": "The copy keeps the rules, headers, proxy, log and access settings of the original site. It is created disabled.",
 		"st.basic": "Basics", "st.access": "Access", "st.advanced": "Advanced",
 		"st.advanced_soon": "Rules, headers, logs and Caddyfile snippets arrive in stage 4.",
 		"pv.title":         "Change preview", "pv.nochange": "The configuration will not change.",

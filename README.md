@@ -223,7 +223,7 @@ On-Demand TLS с ask-эндпоинтом, `tls_automate_names`, глобаль�
 |---|---|
 | Формы | `reverse_proxy` (+ все подопции LB/health/transport), `handle`, `handle_path`, `route`, `redir`, `respond`, `rewrite`, `uri`, `abort`, `error`, `file_server`, `root`, `try_files` (SPA), `php_fastcgi`, `basic_auth`, `forward_auth`, `header`, `request_header`, `encode`, `request_body`, `handle_errors`, `import`, `invoke`, `tls` (этап 3) |
 | Страница CA | `acme_server` (этап 3) |
-| Фрагмент Caddyfile | `fs`, `intercept`, `map`, `method`, `metrics`, `push`, `templates`, `timeouts`, `tracing`, `vars`, `log_append`, `log_skip`, `log_name`, `log_level` |
+| Фрагмент Caddyfile | `fs`, `intercept`, `map`, `method`, `metrics`, `push`, `timeouts`, `tracing`, `vars`, `log_append`, `log_skip`, `log_name`, `log_level` |
 | Не на уровне сайта | `bind`, `log` — настройки сервера; во фрагментах запрещены, формы на этапе 5 |
 
 `TestDirectiveCoverage` прогоняет пример каждой директивы через `caddy adapt` → извлечение → Build → `caddy validate`.
@@ -266,7 +266,7 @@ On-Demand TLS с ask-эндпоинтом, `tls_automate_names`, глобаль�
 - **Аргументы с `/`:** в `redir`/`rewrite`/`respond`/`error` панель всегда пишет явный `*`, потому что аргумент, начинающийся с `/`, Caddy считает matcher'ом.
 - **CodeMirror не встроен.** Вместо него textarea с моноширинным шрифтом и вставкой табуляции (Esc, затем Tab — выход из поля). Ошибки с номером строки приходят от Caddy. Сборку CodeMirror через esbuild переношу на этап 6.
 - Шаблон «HTTP → HTTPS для порта» не сделан: Caddy перенаправляет на HTTPS сам (automatic HTTPS).
-- `templates` во фрагментах читает файлы только относительно `root` или рабочего каталога Caddy (`/srv`). Функция `env` видит окружение контейнера Caddy, а в нём нет секретов. Если добавите секреты в окружение caddy, учитывайте это.
+- `templates` во фрагментах запрещена (как и свой шаблон для `file_server browse`): шаблон может прочитать окружение Caddy (`{{env}}`) и любой его файл, включая ключ корневого CA (`{{placeholder "file.…"}}`), и проверка текста фрагмента этого не видит. Сайты, сохранённые с `templates` раньше, работают до первого изменения.
 
 ### Отложено
 

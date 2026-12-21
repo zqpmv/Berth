@@ -270,6 +270,20 @@ func (s *Site) Validate() error {
 	if err := s.Opts.Validate(); err != nil {
 		return err
 	}
+	// Proxy and log options go into Caddy's JSON as they are, without the
+	// fragment policy, so no field of them may carry a secret reference.
+	for _, part := range []struct {
+		what string
+		v    any
+	}{{"proxy options", s.Opts.Proxy}, {"log options", s.Opts.Log}, {"upstreams", s.Upstreams}} {
+		raw, err := json.Marshal(part.v)
+		if err != nil {
+			return err
+		}
+		if err := NoSecretRefs(part.what, string(raw)); err != nil {
+			return err
+		}
+	}
 	if !s.TLSMode.Implemented() {
 		return fmt.Errorf("TLS mode %q is not available yet", s.TLSMode)
 	}

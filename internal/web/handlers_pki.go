@@ -312,7 +312,8 @@ func clonePKI(p model.PKI) (model.PKI, error) {
 
 // changePKI applies mutate to a copy of the PKI, pushes the config and saves
 // it. Blobs created for the change (newBlobs) are removed if it fails; blobs
-// no longer referenced after a successful change are deleted.
+// no longer referenced after a successful change are deleted, unless a
+// stored version still refers to them.
 func (s *Server) changePKI(r *http.Request, comment string, newBlobs []string, mutate func(p *model.PKI) error) error {
 	ctx := r.Context()
 	var before, after model.PKI
@@ -347,7 +348,8 @@ func (s *Server) changePKI(r *http.Request, comment string, newBlobs []string, m
 			gone = append(gone, id)
 		}
 	}
-	s.logErr("blob cleanup failed", s.st.DeleteBlobs(ctx, gone...))
+	// Kept while an older version still uses them, so it can be rolled back to.
+	s.logErr("blob cleanup failed", s.st.DeleteUnusedBlobs(ctx, gone...))
 	return nil
 }
 

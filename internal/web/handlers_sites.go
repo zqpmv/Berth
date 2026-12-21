@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -84,6 +85,9 @@ type siteForm struct {
 	Caddyfile   string
 	Saved       bool
 	TLSF        tlsForm
+	// CopyOf is the site a new site is being duplicated from: its rules,
+	// headers, proxy, log and access settings are saved with the copy.
+	CopyOf string
 }
 
 func (s *Server) newSiteForm(ctx context.Context, site model.Site, isNew bool) siteForm {
@@ -164,6 +168,9 @@ func (s *Server) parseSite(r *http.Request, base model.Site) (model.Site, siteFo
 		site.Name = site.Hosts[0]
 	}
 	f := s.newSiteForm(ctx, site, base.ID == "")
+	if base.ID == "" {
+		f.CopyOf = r.FormValue("copy_of")
+	}
 	f.HostsText, f.UpsText = r.FormValue("hosts"), r.FormValue("upstreams")
 	f.Scheme, f.Insecure, f.ServerName = scheme, insecure, sni
 	if err := site.Validate(); err != nil {
@@ -230,7 +237,35 @@ func replaceSite(list []model.Site, site model.Site) []model.Site {
 }
 
 func (s *Server) siteCreate(w http.ResponseWriter, r *http.Request) {
-	s.saveSite(w, r, model.Site{}, "create site")
+	base, err := s.copyBase(r)
+	if err != nil {
+		s.fail(w, r, http.StatusNotFound, T(pickLang(r), "err.not_found"))
+		return
+	}
+	s.saveSite(w, r, base, "create site")
+}
+
+// copyBase is what a new site starts from: nothing, or — when the form was
+// opened with Duplicate — the options of the source site. Without them the
+// copy would lose its rules and, worse, its access protection (basic auth,
+// forward auth, IP allow list) while proxying to the same backend.
+func (s *Server) copyBase(r *http.Request) (model.Site, error) {
+	id := r.FormValue("copy_of")
+	if id == "" {
+		return model.Site{}, nil
+	}
+	src, err := s.st.Site(r.Context(), id)
+	if err != nil {
+		return model.Site{}, err
+	}
+	var base model.Site
+	raw, err := json.Marshal(src.Opts)
+	if err != nil {
+		return model.Site{}, err
+	}
+	// The fragment is rendered for a placeholder host, so the compiled
+	// handlers are valid for the copy as they are.
+	return base, json.Unmarshal(raw, &base.Opts)
 }
 
 func (s *Server) siteUpdate(w http.ResponseWriter, r *http.Request) {
@@ -249,6 +284,8 @@ func (s *Server) sitePreview(w http.ResponseWriter, r *http.Request) {
 		if x, err := s.st.Site(ctx, id); err == nil {
 			base = *x
 		}
+	} else if b, err := s.copyBase(r); err == nil {
+		base = b
 	}
 	site, f, err := s.parseSite(r, base)
 	if err == nil {
@@ -304,12 +341,14 @@ func (s *Server) siteDuplicate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cp := *site
+	cp.Hosts = append([]string(nil), site.Hosts...)
 	cp.ID, cp.Name, cp.Enabled, cp.FromLabels = "", site.Name+" (copy)", false, false
 	for i, h := range cp.Hosts {
 		label, rest, _ := strings.Cut(h, ".")
 		cp.Hosts[i] = label + "-copy." + rest
 	}
 	f := s.newSiteForm(r.Context(), cp, true)
+	f.CopyOf = site.ID
 	s.render(w, http.StatusOK, "site", s.page(r, "sites", f))
 }
 

@@ -148,10 +148,19 @@ func run(log *slog.Logger) error {
 		go auto.Run(ctx)
 	}
 
+	// Only Caddy may report client addresses. It is trusted by name (its
+	// address on the Docker network is not known in advance); app containers
+	// on the same network are not, so they cannot forge X-Forwarded-For.
 	var trusted []netip.Prefix
-	for _, c := range strings.Split(env("PANEL_TRUSTED_PROXIES", "172.16.0.0/12,10.0.0.0/8,192.168.0.0/16,127.0.0.1/32"), ",") {
-		if p, err := netip.ParsePrefix(strings.TrimSpace(c)); err == nil {
+	var trustedHosts []string
+	for _, c := range strings.Split(env("PANEL_TRUSTED_PROXIES", "caddy,127.0.0.1/32,::1/128"), ",") {
+		c = strings.TrimSpace(c)
+		if p, err := netip.ParsePrefix(c); err == nil {
 			trusted = append(trusted, p)
+		} else if a, err := netip.ParseAddr(c); err == nil {
+			trusted = append(trusted, netip.PrefixFrom(a, a.BitLen()))
+		} else if c != "" {
+			trustedHosts = append(trustedHosts, c)
 		}
 	}
 
@@ -163,7 +172,7 @@ func run(log *slog.Logger) error {
 		Store: st, Applier: applier, Caddy: caddy, Discovery: disc, Logger: log, AutoPublish: auto, Backup: backups,
 		Checker:      web.NewChecker(env("CADDY_TLS_ADDR", "caddy:443")),
 		Assets:       webassets.FS,
-		TrustedProxy: trusted,
+		TrustedProxy: trusted, TrustedProxyHosts: trustedHosts,
 		CaddyNetwork: network,
 		DevNoSecure:  env("PANEL_INSECURE_COOKIES", "false") == "true",
 		StorageDir:   storageDir,

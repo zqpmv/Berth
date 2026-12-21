@@ -160,15 +160,132 @@ func (r *Reconciler) Reconcile(ctx context.Context) Result {
 			base = b.Domain
 		}
 	}
+	// Hosts the panel serves itself can never go to a container.
+	reserved := map[string]string{}
+	if st.PanelHost != "" {
+		reserved[st.PanelHost] = "the panel"
+	}
+	if st.RootPublishing && st.RootHost != "" {
+		reserved[st.RootHost] = "the root CA page"
+	}
+	if pki, err := r.st.PKI(ctx); err == nil && pki.ACMEServer.Enabled {
+		reserved[pki.ACMEServer.Host] = "the ACME server"
+	}
+	changes, skipped := plan(list, sites, base, reserved)
+	res.Skipped = skipped
+	if len(changes) == 0 {
+		return res
+	}
+	// One change for the whole pass; if Caddy or the panel refuses it, each
+	// site is tried on its own, so one bad container cannot hold back the
+	// others.
+	applied := changes
+	if err := r.apply(ctx, changes); err != nil {
+		if len(changes) == 1 {
+			res.Err = err.Error()
+			r.log.Warn("auto-publish failed", "err", err)
+			return res
+		}
+		applied = nil
+		for _, c := range changes {
+			if err := r.apply(ctx, []change{c}); err != nil {
+				res.Skipped = append(res.Skipped, c.site.Name+": "+err.Error())
+				r.log.Warn("auto-publish failed", "site", c.site.Name, "err", err)
+				continue
+			}
+			applied = append(applied, c)
+		}
+		if len(applied) == 0 {
+			res.Err = err.Error()
+			return res
+		}
+	}
+	var names []string
+	for _, c := range applied {
+		host := c.site.Hosts[0]
+		names = append(names, host)
+		switch c.kind {
+		case created:
+			res.Created = append(res.Created, host)
+		case updated:
+			res.Updated = append(res.Updated, host)
+		case paused:
+			res.Paused = append(res.Paused, host)
+		}
+	}
+	if err := r.st.Audit(ctx, store.AuditEntry{Username: Actor.Username, Action: "site.autopublish", Target: strings.Join(names, ", ")}); err != nil {
+		r.log.Error("audit write failed", "err", err)
+	}
+	r.log.Info("auto-publish", "created", res.Created, "updated", res.Updated, "paused", res.Paused)
+	return res
+}
+
+const (
+	created = iota
+	updated
+	paused
+)
+
+// change is one site auto-publish wants to save.
+type change struct {
+	site model.Site
+	kind int
+}
+
+// apply pushes the sites as one config change and saves them.
+func (r *Reconciler) apply(ctx context.Context, changes []change) error {
+	var names []string
+	for _, c := range changes {
+		names = append(names, c.site.Hosts[0])
+	}
+	_, err := r.ap.Change(ctx, Actor, "auto-publish: "+strings.Join(names, ", "),
+		func(m *model.Desired) error {
+			for _, c := range changes {
+				found := false
+				for i := range m.Sites {
+					if m.Sites[i].ID == c.site.ID {
+						m.Sites[i], found = c.site, true
+					}
+				}
+				if !found {
+					m.Sites = append(m.Sites, c.site)
+				}
+			}
+			return nil
+		},
+		func(ctx context.Context) error {
+			for i := range changes {
+				if err := r.st.SaveSite(ctx, &changes[i].site); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	return err
+}
+
+// plan compares the labelled containers with the sites and returns what to
+// save and what was skipped ("container: reason"). A host goes to the first
+// container that asks for it (by name): hosts of existing sites, hosts the
+// panel serves itself (reserved, host → who) and hosts already given out in
+// this pass are taken.
+func plan(list []discovery.Container, sites []model.Site, base string, reserved map[string]string) (changes []change, skipped []string) {
+	taken := map[string]string{}
+	for h, who := range reserved {
+		taken[h] = who
+	}
 	byContainer := map[string]*model.Site{}
 	for i := range sites {
+		for _, h := range sites[i].Hosts {
+			taken[h] = "site " + sites[i].Name
+		}
 		if sites[i].ContainerName != "" {
 			byContainer[sites[i].ContainerName] = &sites[i]
 		}
 	}
-	var changed []model.Site
-	labelled := map[string]bool{}
+	list = append([]discovery.Container(nil), list...)
 	sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+	labelled := map[string]bool{}
 	for _, c := range list {
 		if !truthy(c.Labels[discovery.LabelEnable]) {
 			continue
@@ -180,16 +297,25 @@ func (r *Reconciler) Reconcile(ctx context.Context) Result {
 		want, err := Wanted(c, base)
 		cur := byContainer[c.Name]
 		if err != nil {
-			res.Skipped = append(res.Skipped, c.Name+": "+err.Error())
+			skipped = append(skipped, c.Name+": "+err.Error())
 			continue
 		}
 		if cur == nil {
-			if owner, _ := r.st.HostOwner(ctx, want.Hosts[0]); owner != "" {
-				res.Skipped = append(res.Skipped, c.Name+": "+want.Hosts[0]+" is already used by "+owner)
+			conflict := ""
+			for _, h := range want.Hosts {
+				if who, ok := taken[h]; ok {
+					conflict = h + " is already used by " + who
+					break
+				}
+			}
+			if conflict != "" {
+				skipped = append(skipped, c.Name+": "+conflict)
 				continue
 			}
-			changed = append(changed, *want)
-			res.Created = append(res.Created, want.Hosts[0])
+			for _, h := range want.Hosts {
+				taken[h] = "container " + c.Name
+			}
+			changes = append(changes, change{*want, created})
 			continue
 		}
 		if !cur.FromLabels {
@@ -205,8 +331,7 @@ func (r *Reconciler) Reconcile(ctx context.Context) Result {
 			dirty = true
 		}
 		if dirty {
-			changed = append(changed, up)
-			res.Updated = append(res.Updated, up.Hosts[0])
+			changes = append(changes, change{up, updated})
 		}
 	}
 	// Label removed from a running container: pause the site it created.
@@ -215,50 +340,8 @@ func (r *Reconciler) Reconcile(ctx context.Context) Result {
 		if cur != nil && cur.FromLabels && cur.Enabled && !labelled[c.Name] {
 			up := *cur
 			up.Enabled = false
-			changed = append(changed, up)
-			res.Paused = append(res.Paused, up.Hosts[0])
+			changes = append(changes, change{up, paused})
 		}
 	}
-	if len(changed) == 0 {
-		return res
-	}
-	var names []string
-	for _, s := range changed {
-		names = append(names, s.Hosts[0])
-	}
-	summary := "auto-publish: " + strings.Join(names, ", ")
-	_, err = r.ap.Change(ctx, Actor, summary,
-		func(m *model.Desired) error {
-			for _, s := range changed {
-				found := false
-				for i := range m.Sites {
-					if m.Sites[i].ID == s.ID {
-						m.Sites[i], found = s, true
-					}
-				}
-				if !found {
-					m.Sites = append(m.Sites, s)
-				}
-			}
-			return nil
-		},
-		func(ctx context.Context) error {
-			for i := range changed {
-				if err := r.st.SaveSite(ctx, &changed[i]); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-	if err != nil {
-		res.Err = err.Error()
-		res.Created, res.Updated, res.Paused = nil, nil, nil
-		r.log.Warn("auto-publish failed", "err", err)
-		return res
-	}
-	if err := r.st.Audit(ctx, store.AuditEntry{Username: Actor.Username, Action: "site.autopublish", Target: strings.Join(names, ", ")}); err != nil {
-		r.log.Error("audit write failed", "err", err)
-	}
-	r.log.Info("auto-publish", "created", res.Created, "updated", res.Updated, "paused", res.Paused)
-	return res
+	return changes, skipped
 }

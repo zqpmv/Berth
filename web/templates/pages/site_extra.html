@@ -7,7 +7,7 @@
   <section class="card">
     <h2>{{$.T "ad.fragment"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives"}}</h2>
     <p class="hint">{{$.T "ad.fragment_hint"}}</p>
-    <textarea name="extra" rows="12" data-editor="caddyfile" class="mono code-input" spellcheck="false" data-tab-indent aria-label="{{$.T "ad.fragment"}}" placeholder="header /api/* Cache-Control no-store&#10;templates /docs/*">{{$d.Site.Opts.Extra}}</textarea>
+    <textarea name="extra" rows="12" data-editor="caddyfile" class="mono code-input" spellcheck="false" data-tab-indent aria-label="{{$.T "ad.fragment"}}" placeholder="header /api/* Cache-Control no-store&#10;encode /docs/* zstd gzip">{{$d.Site.Opts.Extra}}</textarea>
     <details><summary>{{$.T "ad.rules_policy"}}</summary><ul class="hint">
       <li>{{$.T "ad.p1"}}</li><li>{{$.T "ad.p2"}}</li><li>{{$.T "ad.p3"}}</li><li>{{$.T "ad.p4"}}</li>
     </ul></details>

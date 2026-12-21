@@ -55,6 +55,9 @@ func compile(t *testing.T, bin string, s *model.Site, snippets []model.Snippet) 
 	if err := CheckFragmentText(frag, ids); err != nil {
 		return err
 	}
+	if err := CheckSecretRefs(frag, *s); err != nil {
+		return err
+	}
 	if err := CheckBraces(s.Opts.Extra); err != nil {
 		return err
 	}
@@ -194,7 +197,6 @@ var directiveSamples = map[string]string{
 	"rewrite":        "rewrite /r /rr",
 	"root":           "root * /srv/site",
 	"route":          "route /route/* {\n\trespond \"route\"\n}",
-	"templates":      "templates /tpl/*",
 	"timeouts":       "timeouts 10s",
 	"tracing":        "tracing {\n\tspan s\n}",
 	"try_files":      "try_files {path} /index.html",
@@ -324,21 +326,31 @@ func TestForwardAuthPresets(t *testing.T) {
 
 func TestFragmentPolicy(t *testing.T) {
 	bin := caddyBin(t)
-	snippets := []model.Snippet{{ID: "ok", Kind: model.SnippetImport, Body: "header X-Ok 1"}}
+	snippets := []model.Snippet{{ID: "ok", Kind: model.SnippetImport, Body: "header X-Ok 1"},
+		{ID: "join", Kind: model.SnippetImport, Body: "respond {args[0]}{args[1]}"}}
 	bad := map[string]string{
-		"admin socket":     "reverse_proxy unix//run/caddy/admin.sock",
-		"data dir":         "root * /data/caddy/pki\nfile_server",
-		"etc via handle":   "handle /x {\n\troot * /etc\n\tfile_server\n}",
-		"file placeholder": "respond {file./data/caddy/pki/authorities/local/root.key}",
-		"env placeholder":  "respond {env.HOME}",
-		"adapt env":        "respond {$HOME}",
-		"import file":      "import /etc/passwd",
-		"acme server":      "acme_server",
-		"bind":             "bind 0.0.0.0",
-		"log":              "log",
-		"tls":              "tls internal",
-		"escape block":     "}\nhttp://evil.example {\n\trespond hi",
-		"dynamic root":     "root * {query.dir}\nfile_server",
+		// Templates read the environment and files at request time.
+		"templates":           "templates",
+		"templates in route":  "route /t/* {\n\ttemplates\n\trespond `{{placeholder \"file./data/caddy/pki/authorities/local/root.key\"}}`\n}",
+		"templates env":       "templates /t/*\nrespond /t/* `{{env \"HOME\"}}`",
+		"browse template":     "root * /srv\nfile_server {\n\tbrowse /srv/listing.html\n}",
+		"placeholder by args": "import join \"{en\" \"v.HOME}\"",
+		// Stored secrets may only be referenced by the panel's own basic_auth lines.
+		"secret ref":           "respond \"x cp-secret:0f0e0d0c-0000-4000-8000-000000000001\"",
+		"secret ref in header": "header X-Leak cp-secret:0f0e0d0c-0000-4000-8000-000000000001",
+		"admin socket":         "reverse_proxy unix//run/caddy/admin.sock",
+		"data dir":             "root * /data/caddy/pki\nfile_server",
+		"etc via handle":       "handle /x {\n\troot * /etc\n\tfile_server\n}",
+		"file placeholder":     "respond {file./data/caddy/pki/authorities/local/root.key}",
+		"env placeholder":      "respond {env.HOME}",
+		"adapt env":            "respond {$HOME}",
+		"import file":          "import /etc/passwd",
+		"acme server":          "acme_server",
+		"bind":                 "bind 0.0.0.0",
+		"log":                  "log",
+		"tls":                  "tls internal",
+		"escape block":         "}\nhttp://evil.example {\n\trespond hi",
+		"dynamic root":         "root * {query.dir}\nfile_server",
 	}
 	for name, extra := range bad {
 		t.Run(name, func(t *testing.T) {
@@ -379,5 +391,86 @@ func TestCheckBraces(t *testing.T) {
 		if CheckBraces(s) == nil {
 			t.Errorf("%q must be refused", s)
 		}
+	}
+}
+
+// A site's own basic_auth references pass; anything else referring to a
+// stored secret is refused, also next to a legitimate reference.
+func TestCheckSecretRefs(t *testing.T) {
+	const own, other = "0f0e0d0c-0000-4000-8000-000000000001", "0f0e0d0c-0000-4000-8000-000000000002"
+	s := site("app", "app.home.lan")
+	s.Opts.Access.BasicAuth = []model.BasicUser{{Name: "bob", HashBlob: own}}
+	if err := CheckSecretRefs(SiteFragment(s, nil), s); err != nil {
+		t.Fatalf("own basic_auth reference refused: %v", err)
+	}
+	for name, extra := range map[string]string{
+		"other secret":      `respond "x cp-secret:` + other + `"`,
+		"own secret again":  `respond "x cp-secret:` + own + `"`,
+		"malformed marker":  `respond "cp-secret:zz"`,
+		"in a rule":         "",
+		"in a snippet body": "import leak",
+	} {
+		c := s
+		c.Opts.Extra = extra
+		var snippets []model.Snippet
+		switch name {
+		case "in a rule":
+			c.Opts.Rules = []model.Rule{{Group: "handle", Action: "respond", Body: "cp-secret:" + other}}
+		case "in a snippet body":
+			snippets = []model.Snippet{{ID: "leak", Kind: model.SnippetImport, Body: "respond cp-secret:" + other}}
+		}
+		if err := CheckSecretRefs(SiteFragment(c, snippets), c); err == nil {
+			t.Errorf("%s: must be refused", name)
+		}
+	}
+	// A site without basic_auth has no references at all.
+	plain := site("p", "p.home.lan")
+	plain.Opts.Extra = `respond "cp-secret:` + other + `"`
+	if CheckSecretRefs(SiteFragment(plain, nil), plain) == nil {
+		t.Error("reference in a site without basic_auth must be refused")
+	}
+}
+
+// Build fills in only a site's own basic_auth hashes, only in its compiled
+// handler: a reference to another site's secret that got into the stored
+// handlers stays literal text and never becomes the secret.
+func TestSecretsStayInTheirSite(t *testing.T) {
+	const own, other = "0f0e0d0c-0000-4000-8000-000000000001", "0f0e0d0c-0000-4000-8000-000000000002"
+	secrets := map[string]string{own: "OWN-HASH", other: "OTHER-SITE-HASH"}
+	s := site("app", "app.home.lan")
+	s.Opts.Access.BasicAuth = []model.BasicUser{{Name: "bob", HashBlob: own}}
+	s.Opts.Compiled = &model.Compiled{
+		Handler: json.RawMessage(`{"handler":"subroute","routes":[{"handle":[{"handler":"authentication","hash":"cp-secret:` + own +
+			`"},{"handler":"static_response","body":"cp-secret:` + other + `"}]}]}`),
+		Errors: json.RawMessage(`[{"handle":[{"handler":"static_response","body":"cp-secret:` + own + `"}]}]`),
+	}
+	got, err := withSecrets(s, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(got.Opts.Compiled.Handler)
+	if !strings.Contains(h, `"hash":"OWN-HASH"`) {
+		t.Fatalf("own hash not filled in: %s", h)
+	}
+	if strings.Contains(h, "OTHER-SITE-HASH") || !strings.Contains(h, "cp-secret:"+other) {
+		t.Fatalf("another site's secret was substituted: %s", h)
+	}
+	if strings.Contains(string(got.Opts.Compiled.Errors), "OWN-HASH") {
+		t.Fatal("secrets are substituted only in the handler")
+	}
+	if string(s.Opts.Compiled.Handler) == h {
+		t.Fatal("the stored handlers must not be modified")
+	}
+	if _, err := withSecrets(s, map[string]string{other: "x"}); err == nil || !strings.Contains(err.Error(), "secret") {
+		t.Fatalf("missing own secret: %v", err)
+	}
+
+	// A site without basic_auth gets nothing substituted, whatever it holds;
+	// the same goes for the rest of the generated config (proxy options).
+	bare := site("bare", "bare.home.lan")
+	bare.Opts.Compiled = &model.Compiled{Handler: json.RawMessage(`{"handler":"static_response","body":"cp-secret:` + other + `"}`)}
+	got, err = withSecrets(bare, secrets)
+	if err != nil || strings.Contains(string(got.Opts.Compiled.Handler), "OTHER-SITE-HASH") {
+		t.Fatalf("site without basic_auth: %v %s", err, got.Opts.Compiled.Handler)
 	}
 }

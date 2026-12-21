@@ -192,7 +192,11 @@ func Build(d model.Desired) ([]byte, error) {
 			}
 			logged = append(logged, s)
 		}
-		if err := addSite(s, siteRoute(s, d.FilesDir)); err != nil {
+		filled, err := withSecrets(s, d.Secrets)
+		if err != nil {
+			return nil, err
+		}
+		if err := addSite(s, siteRoute(filled, d.FilesDir)); err != nil {
 			return nil, err
 		}
 	}
@@ -394,7 +398,7 @@ func Build(d model.Desired) ([]byte, error) {
 	if err := enc.Encode(cfg); err != nil {
 		return nil, err
 	}
-	return substituteSecrets(buf.Bytes(), d.Secrets)
+	return buf.Bytes(), nil
 }
 
 // checkCompiled makes sure a site's stored handlers were adapted from its

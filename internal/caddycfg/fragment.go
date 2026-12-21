@@ -538,10 +538,19 @@ func checkPolicy(c *model.Compiled) error {
 func walkPolicy(v any) error {
 	switch x := v.(type) {
 	case map[string]any:
-		if h, _ := x["handler"].(string); h == "acme_server" {
+		switch h, _ := x["handler"].(string); h {
+		case "acme_server":
 			return fmt.Errorf("acme_server is configured on the Certificate authorities page, not in a site")
+		case "templates":
+			// Template actions ({{env}}, {{placeholder}}, {{readFile}}) read
+			// Caddy's environment and files at request time; no placeholder
+			// check can see them.
+			return fmt.Errorf("templates is not allowed: templates can read Caddy's environment and files")
 		}
 		for k, val := range x {
+			if err := model.NoSecretRefs("the fragment", k); err != nil {
+				return err
+			}
 			if s, ok := val.(string); ok {
 				if err := checkValue(k, s); err != nil {
 					return err
@@ -579,6 +588,10 @@ func checkValue(key, s string) error {
 		return fmt.Errorf("placeholder in %q is not allowed", key)
 	}
 	switch key {
+	case "template_file":
+		// file_server browse: the listing template runs with the same
+		// functions as the templates handler.
+		return fmt.Errorf("file_server browse: a custom template file is not allowed")
 	case "root", "file_root":
 		if s == "{http.vars.root}" {
 			return nil
@@ -616,23 +629,60 @@ func SecretIDs(sites []model.Site) []string {
 	return ids
 }
 
-// substituteSecrets replaces cp-secret:<id> references in the final config.
-func substituteSecrets(cfg []byte, secrets map[string]string) ([]byte, error) {
-	var missing string
-	out := secretRefRe.ReplaceAllFunc(cfg, func(m []byte) []byte {
-		id := strings.TrimPrefix(string(m), "cp-secret:")
-		v, ok := secrets[id]
+// CheckSecretRefs makes sure the only secret references in a site's fragment
+// are the ones the panel wrote itself: one per basic_auth user, pointing at
+// that user's hash. Anything else is user text trying to pull a stored
+// secret into the config.
+func CheckSecretRefs(fragment string, s model.Site) error {
+	own := map[string]bool{}
+	for _, u := range s.Opts.Access.BasicAuth {
+		own[u.HashBlob] = true
+	}
+	refs := secretRefRe.FindAllString(fragment, -1)
+	if strings.Count(fragment, "cp-secret:") != len(refs) || len(refs) != len(s.Opts.Access.BasicAuth) {
+		return fmt.Errorf("cp-secret: references are not allowed: stored secrets cannot be used in rules or snippets")
+	}
+	for _, r := range refs {
+		if !own[strings.TrimPrefix(r, "cp-secret:")] {
+			return fmt.Errorf("cp-secret: references are not allowed: stored secrets cannot be used in rules or snippets")
+		}
+	}
+	return nil
+}
+
+// withSecrets returns the site with the basic_auth hashes filled into its
+// compiled handler. Only the site's own hashes are substituted and only
+// there: a reference anywhere else in the config stays the literal text.
+func withSecrets(s model.Site, secrets map[string]string) (model.Site, error) {
+	c := s.Opts.Compiled
+	if c == nil || len(c.Handler) == 0 || len(s.Opts.Access.BasicAuth) == 0 {
+		return s, nil
+	}
+	own := map[string]string{}
+	for _, u := range s.Opts.Access.BasicAuth {
+		v, ok := secrets[u.HashBlob]
 		if !ok {
-			missing = id
+			return s, fmt.Errorf("site %s: stored secret %s is missing, enter it again", s.Name, u.HashBlob)
+		}
+		own[u.HashBlob] = v
+	}
+	cc := *c
+	cc.Handler = substituteSecrets(c.Handler, own)
+	s.Opts.Compiled = &cc
+	return s, nil
+}
+
+// substituteSecrets replaces cp-secret:<id> references with the given
+// secrets; references to other IDs are left as they are.
+func substituteSecrets(cfg []byte, secrets map[string]string) []byte {
+	return secretRefRe.ReplaceAllFunc(cfg, func(m []byte) []byte {
+		v, ok := secrets[strings.TrimPrefix(string(m), "cp-secret:")]
+		if !ok {
 			return m
 		}
 		q, _ := json.Marshal(v)
 		return q[1 : len(q)-1]
 	})
-	if missing != "" {
-		return nil, fmt.Errorf("stored secret %s is missing, enter it again", missing)
-	}
-	return out, nil
 }
 
 // CheckBraces makes sure user text keeps its braces balanced, so it cannot

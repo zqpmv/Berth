@@ -18,11 +18,13 @@
 
   {{if not .New}}{{template "site-tabs" dict "P" $ "S" .Site "Tab" "basic"}}{{end}}
   {{if .Saved}}{{template "flash" ($.T "st.saved")}}{{end}}
+  {{if .CopyOf}}<div class="alert alert-warn" role="note">{{template "icon" "warn"}}<div>{{$.T "st.copy_note"}}</div></div>{{end}}
   {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
 
   <form method="post" action="{{if .New}}/sites{{else}}/sites/{{.Site.ID}}{{end}}" class="form" x-data="siteForm" data-scheme="{{.Scheme}}" data-tls="{{.Site.TLSMode}}">
     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
     <input type="hidden" name="id" value="{{.Site.ID}}">
+    {{if .CopyOf}}<input type="hidden" name="copy_of" value="{{.CopyOf}}">{{end}}
     <div class="tabs" data-tabs>
       <div class="tablist" role="tablist">
         <button role="tab" type="button" data-tab="basic" aria-selected="true">{{$.T "st.basic"}}</button>
