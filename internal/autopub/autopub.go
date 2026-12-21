@@ -276,11 +276,12 @@ func plan(list []discovery.Container, sites []model.Site, base string, reserved 
 	}
 	byContainer := map[string]*model.Site{}
 	for i := range sites {
-		for _, h := range sites[i].Hosts {
-			taken[h] = "site " + sites[i].Name
+		s := &sites[i]
+		for _, h := range s.Hosts {
+			taken[h] = "site " + s.Name
 		}
-		if sites[i].ContainerName != "" {
-			byContainer[sites[i].ContainerName] = &sites[i]
+		if s.ContainerName != "" {
+			byContainer[s.ContainerName] = s
 		}
 	}
 	list = append([]discovery.Container(nil), list...)
