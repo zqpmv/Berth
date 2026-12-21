@@ -557,7 +557,7 @@ func (s *Server) render(w http.ResponseWriter, status int, name string, p *Page)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	buf.WriteTo(w)
+	_, _ = buf.WriteTo(w) // the client went away; nothing to report to
 }
 
 func (s *Server) redirect(w http.ResponseWriter, r *http.Request, to string) {

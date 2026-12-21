@@ -22,6 +22,10 @@ linters:
       # Tests may ignore errors and use fixed test credentials.
       - path: _test\.go
         linters: [errcheck, gosec, bodyclose]
+      # UI translations mention "password" and "token"; they hold no secrets.
+      - path: internal/web/i18n.*\.go
+        linters: [gosec]
+        text: G101
 
 formatters:
   enable:

@@ -144,7 +144,7 @@ func setupWith(t *testing.T, containers []discovery.Container) *env {
 	}
 	st.SaveSettings(ctx, s)
 
-	logw := io.Writer(io.Discard)
+	logw := io.Discard
 	if os.Getenv("PANEL_TEST_LOG") == "1" {
 		logw = os.Stderr
 	}
