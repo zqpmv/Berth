@@ -48,7 +48,7 @@ failed=""
 for s in "$@"; do
   echo "== $s"
   IT_TEST=$(test_name "$s"); export IT_TEST
-  dc() { docker compose -p "berth-it-$s" -f compose/base.yml -f "compose/$s.yml" --profile check "$@"; }
+  dc() { docker compose -p "berth-it-$s" -f compose/compose.base.yml -f "compose/compose.$s.yml" --profile check "$@"; }
   [ ! -x "compose/$s.prepare.sh" ] || "compose/$s.prepare.sh"
   dc down -v --remove-orphans >/dev/null 2>&1 || true
   dc pull -q --ignore-buildable 2>/dev/null || true

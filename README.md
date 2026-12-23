@@ -30,7 +30,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 Панель также открывается по адресу `https://panel.home.lan`, но только из локальной сети. Порт `127.0.0.1:8080` — аварийный доступ на случай, если конфигурация Caddy сломана.
 
-Документация: [безопасность и роли](docs/security.md) · [SSO: Authentik, Keycloak, Authelia](docs/sso.md) · [резервные копии и перенос](docs/backups.md) · [REST API](docs/api.md) · [разработка, тесты, CI](docs/development.md) · [решения и отклонения от документации Caddy](docs/design-notes.md) · [покрытие директив и ограничения](docs/limitations.md) · [как сообщить об уязвимости](SECURITY.md).
+Документация: [безопасность и роли](docs/security.md) · [SSO: Authentik, Keycloak, Authelia](docs/sso.md) · [резервные копии и перенос](docs/backups.md) · [REST API](docs/api.md) · [разработка, тесты, CI](docs/development.md) · [решения и отклонения от документации Caddy](docs/design-notes.md) · [покрытие директив и ограничения](docs/limitations.md) · [как сообщить об уязвимости](SECURITY.md) · [история изменений](CHANGELOG.md).
 
 ## Архитектура
 

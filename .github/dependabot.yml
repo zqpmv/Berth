@@ -26,8 +26,8 @@ updates:
       editor:
         update-types: [minor, patch]
 
-  # Dockerfiles: Go builder and distroless base for the panel; the Caddy
-  # Dockerfile uses ARG CADDY_VERSION, which Dependabot does not resolve.
+  # Dockerfiles: Go builder and distroless base for the panel, and the Caddy
+  # version (CI builds its test binaries from the version written there).
   - package-ecosystem: docker
     directories: [/, /deploy/caddy]
     schedule:
@@ -40,5 +40,20 @@ updates:
     ignore:
       # MariaDB: stay on the LTS line (12.3); moving to the next LTS is a
       # deliberate data upgrade, not a routine bump.
+      - dependency-name: mariadb
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  # Third-party software of the integration scenarios, as one PR: the
+  # scenarios themselves say whether the new versions still work. The files
+  # are named compose.<scenario>.yml because Dependabot only reads compose
+  # files whose names start with "compose" or "docker-compose".
+  - package-ecosystem: docker-compose
+    directory: /test/integration/compose
+    schedule:
+      interval: monthly
+    groups:
+      integration-images:
+        patterns: ["*"]
+    ignore:
       - dependency-name: mariadb
         update-types: [version-update:semver-major, version-update:semver-minor]

@@ -9,9 +9,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CADDY_VERSION: v2.11.9
-
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -40,6 +37,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - name: Caddy version (from deploy/caddy/Dockerfile)
+        run: |
+          v=$(sed -n 's/^FROM caddy:\([0-9.]*\)-.*/\1/p' deploy/caddy/Dockerfile | sort -u)
+          # One version in both FROM lines, written out in full.
+          echo "$v" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' || { echo "Caddy versions in the Dockerfile: $v"; exit 1; }
+          echo "CADDY_VERSION=v$v" >> "$GITHUB_ENV"
       - name: Cache Caddy binaries
         id: caddy-cache
         uses: actions/cache@v6

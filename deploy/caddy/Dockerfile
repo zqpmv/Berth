@@ -1,13 +1,15 @@
 # syntax=docker/dockerfile:1
 # Caddy built with xcaddy. Add DNS providers for DNS-01 via DNS_MODULES,
 # e.g. --build-arg DNS_MODULES="github.com/caddy-dns/cloudflare".
-ARG CADDY_VERSION=2.11
-FROM caddy:${CADDY_VERSION}-builder AS builder
+# The Caddy version is written out in both FROM lines (keep them equal):
+# Dependabot updates it here, and CI builds its test binaries from the same
+# version, read from the last FROM line.
+FROM caddy:2.11.9-builder AS builder
 ARG DNS_MODULES=""
 RUN set -e; args=""; for m in $DNS_MODULES; do args="$args --with $m"; done; \
     xcaddy build $args --output /usr/bin/caddy
 
-FROM caddy:${CADDY_VERSION}-alpine
+FROM caddy:2.11.9-alpine
 COPY --from=builder /usr/bin/caddy /usr/bin/caddy
 COPY initial.json /etc/caddy/initial.json
 COPY entrypoint.sh /entrypoint.sh

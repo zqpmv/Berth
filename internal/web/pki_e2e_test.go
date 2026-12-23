@@ -69,8 +69,10 @@ func (e *env) firstRun(t *testing.T, offline bool) string {
 // verified chain (verification against pool; nil pool = no verification).
 func (e *env) handshake(t *testing.T, host string, pool *x509.CertPool) (*x509.Certificate, error) {
 	t.Helper()
+	// Caddy issues the certificate after the config is loaded, and on a
+	// busy machine that takes a while: wait by the clock, not by attempts.
 	var last error
-	for i := 0; i < 40; i++ {
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); {
 		c, err := tls.DialWithDialer(&net.Dialer{Timeout: 2 * time.Second}, "tcp",
 			fmt.Sprintf("127.0.0.1:%d", e.httpsPort), &tls.Config{ServerName: host, RootCAs: pool})
 		if err == nil {

@@ -1,7 +1,7 @@
 CADDY_BIN ?= $(shell command -v caddy)
 PANEL_TEST_DSN ?=
 
-.PHONY: build test golden up up-build down secrets
+.PHONY: build test golden up up-build down secrets release
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o panel ./cmd/panel
@@ -23,3 +23,6 @@ up-build: secrets ## images built from this checkout
 
 down:
 	docker compose down
+
+release: ## make release VERSION=1.2.3 (see docs/development.md)
+	./scripts/release.sh $(VERSION)
