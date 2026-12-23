@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
@@ -66,7 +68,56 @@ func dsn() (string, error) {
 // version is set at build time (-ldflags "-X main.version=...").
 var version = "dev"
 
+// healthURL is where a process in the same container reaches the panel
+// listening on addr (PANEL_LISTEN).
+func healthURL(addr string) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		host, port = "", "8080"
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz"
+}
+
+// healthcheck asks the running panel whether it and its database are well.
+// The image has no shell and no curl, so the binary checks itself: this is
+// what the container's HEALTHCHECK runs.
+func healthcheck(url string) error {
+	c := &http.Client{Timeout: 4 * time.Second}
+	resp, err := c.Get(url)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+		return fmt.Errorf("%s: %s %s", url, resp.Status, strings.TrimSpace(string(b)))
+	}
+	return nil
+}
+
 func main() {
+	// Sub-commands. Anything unknown is refused: a stray argument must not
+	// start a second panel inside a running container.
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			if err := healthcheck(healthURL(env("PANEL_LISTEN", ":8080"))); err != nil {
+				fmt.Fprintln(os.Stderr, "unhealthy:", err)
+				os.Exit(1)
+			}
+			fmt.Println("ok")
+			return
+		case "version", "-v", "--version":
+			fmt.Println(version)
+			return
+		default:
+			fmt.Fprintln(os.Stderr, "usage: panel [healthcheck|version]   (no arguments: run the panel; it is configured by PANEL_* variables)")
+			os.Exit(2)
+		}
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	slog.SetDefault(log)
 	if err := run(log); err != nil {

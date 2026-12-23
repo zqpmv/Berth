@@ -111,9 +111,14 @@ type Settings struct {
 	RootHost       string  `json:"root_host"`       // e.g. ca.home.lan
 	ActiveProbe    bool    `json:"active_probe"`
 	AutoPublish    bool    `json:"auto_publish"` // berth.enable=true label
-	HTTPPort       int     `json:"http_port"`
-	HTTPSPort      int     `json:"https_port"`
-	AdminListen    string  `json:"admin_listen"` // read-only in UI
+	// History retention: versions beyond the newest HistoryKeep, and versions
+	// older than HistoryDays, are deleted together with the certificates,
+	// keys and credentials only they still referred to. 0 means no limit.
+	HistoryKeep int    `json:"history_keep"`
+	HistoryDays int    `json:"history_days"`
+	HTTPPort    int    `json:"http_port"`
+	HTTPSPort   int    `json:"https_port"`
+	AdminListen string `json:"admin_listen"` // read-only in UI
 	// OnDemandAsk is the panel URL Caddy asks before an on-demand
 	// certificate (tls.automation.on_demand.permission, module http).
 	// Set from PANEL_ASK_URL; read-only in UI.
@@ -165,8 +170,13 @@ func DefaultSettings() Settings {
 		HTTPPort:      80,
 		HTTPSPort:     443,
 		AdminListen:   "unix//run/caddy/admin.sock|0660",
+		HistoryKeep:   DefaultHistoryKeep,
 	}
 }
+
+// DefaultHistoryKeep is how many config versions are kept unless the
+// administrator chooses otherwise.
+const DefaultHistoryKeep = 500
 
 // Desired is the complete model the generator turns into Caddy JSON.
 type Desired struct {

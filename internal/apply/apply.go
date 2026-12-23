@@ -424,7 +424,24 @@ func (a *Applier) push(ctx context.Context, actor Actor, comment string, d model
 	a.setStatus(func(s *Status) {
 		s.LastApply, s.InSync, s.LastError, s.Reachable = time.Now(), true, "", true
 	})
+	a.PruneHistory(ctx, d.Settings)
 	return vid, nil
+}
+
+// PruneHistory applies the retention settings to the stored versions. A
+// failure only gets logged: the config itself is applied already.
+func (a *Applier) PruneHistory(ctx context.Context, st model.Settings) {
+	var before time.Time
+	if st.HistoryDays > 0 {
+		before = time.Now().AddDate(0, 0, -st.HistoryDays)
+	}
+	versions, blobs, err := a.st.PruneVersions(ctx, st.HistoryKeep, before)
+	if err != nil {
+		a.log.Error("pruning config history failed", "err", err)
+	}
+	if versions > 0 {
+		a.log.Info("config history pruned", "versions", versions, "blobs", blobs)
+	}
 }
 
 // ApplyError wraps a Caddy rejection with a human message.

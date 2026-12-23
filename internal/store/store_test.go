@@ -203,3 +203,81 @@ func TestDeleteUnusedBlobs(t *testing.T) {
 		t.Fatalf("the unreferenced blob should be gone: %v", err)
 	}
 }
+
+// Retention deletes old versions and, with them, the blobs nothing else
+// refers to. Blobs named by a remaining version, by the settings or by a
+// site stay, and so does the latest applied version however old it is.
+func TestPruneVersions(t *testing.T) {
+	st := openTest(t)
+	ctx := context.Background()
+	put := func(name string) string {
+		id, err := st.PutBlob(ctx, store.Blob{Kind: "key", Name: name, Data: []byte(name)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	add := func(status string, blobs ...string) int64 {
+		id, err := st.AddVersion(ctx, store.Version{Comment: "v", Config: "{}",
+			Model: `{"refs":["` + strings.Join(blobs, `","`) + `"]}`, SHA256: "x", Status: status}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	exists := func(id string) bool {
+		_, err := st.Blob(ctx, id)
+		return err == nil
+	}
+	count := func() int {
+		n, err := st.CountVersions(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	orphan, shared, inSettings, never := put("orphan"), put("shared"), put("in settings"), put("never in a version")
+	if err := st.PutJSON(ctx, "oidc", map[string]string{"client_secret": inSettings}); err != nil {
+		t.Fatal(err)
+	}
+	add("applied", orphan, shared, inSettings) // v1
+	add("applied", shared)                     // v2
+	applied := add("applied", shared)          // v3: the latest applied
+	add("failed")                              // v4
+	add("failed")                              // v5
+
+	// No limits: nothing happens.
+	if v, b, err := st.PruneVersions(ctx, 0, time.Time{}); err != nil || v != 0 || b != 0 || count() != 5 {
+		t.Fatalf("no limits: deleted %d versions, %d blobs, err %v", v, b, err)
+	}
+	// A limit above the number of versions: nothing either.
+	if v, _, err := st.PruneVersions(ctx, 50, time.Time{}); err != nil || v != 0 {
+		t.Fatalf("limit above count: deleted %d, err %v", v, err)
+	}
+
+	// Keep the newest two (v4, v5). v3 is older but is what Caddy runs.
+	v, b, err := st.PruneVersions(ctx, 2, time.Time{})
+	if err != nil || v != 2 || b != 1 {
+		t.Fatalf("keep 2: deleted %d versions and %d blobs, want 2 and 1 (err %v)", v, b, err)
+	}
+	if last, err := st.LastApplied(ctx); err != nil || last.ID != applied {
+		t.Fatalf("the latest applied version is gone: %v", err)
+	}
+	if exists(orphan) {
+		t.Error("the blob only deleted versions referred to is still stored")
+	}
+	for name, id := range map[string]string{"shared with a remaining version": shared, "named by the settings": inSettings, "never in a version": never} {
+		if !exists(id) {
+			t.Errorf("blob %s was deleted", name)
+		}
+	}
+
+	// By age: everything is older than tomorrow, the applied one still stays.
+	if v, _, err := st.PruneVersions(ctx, 0, time.Now().Add(24*time.Hour)); err != nil || v != 2 || count() != 1 {
+		t.Fatalf("by age: deleted %d, %d left, err %v", v, count(), err)
+	}
+	if !exists(shared) {
+		t.Error("blob of the applied version was deleted")
+	}
+}

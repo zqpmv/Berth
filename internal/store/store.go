@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -897,6 +898,104 @@ func (s *Store) Versions(ctx context.Context, limit int) ([]Version, error) {
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+var uuidRe = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
+// PruneVersions deletes config versions beyond the newest keep and those
+// created before olderThan (0 and the zero time mean no limit), then the
+// blobs that only the deleted versions still referred to: certificates,
+// keys and credentials that were removed from the model long ago and were
+// kept for rollback alone. The latest applied version always stays. It
+// returns how many versions and blobs were deleted.
+func (s *Store) PruneVersions(ctx context.Context, keep int, olderThan time.Time) (versions, blobs int, err error) {
+	if keep <= 0 && olderThan.IsZero() {
+		return 0, 0, nil
+	}
+	var current int64
+	if v, err := s.LastApplied(ctx); err == nil {
+		current = v.ID
+	} else if !errors.Is(err, ErrNotFound) {
+		return 0, 0, err
+	}
+	var conds []string
+	var args []any
+	if keep > 0 {
+		var edge int64
+		err := s.db.QueryRowContext(ctx, "SELECT id FROM config_versions ORDER BY id DESC LIMIT 1 OFFSET ?", keep-1).Scan(&edge)
+		if err == nil {
+			conds, args = append(conds, "id < ?"), append(args, edge)
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return 0, 0, err
+		}
+	}
+	if !olderThan.IsZero() {
+		conds, args = append(conds, "created_at < ?"), append(args, olderThan)
+	}
+	if len(conds) == 0 {
+		return 0, 0, nil
+	}
+	where := "(" + strings.Join(conds, " OR ") + ") AND id <> ?"
+	args = append(args, current)
+
+	// What the doomed versions refer to, before they are gone.
+	rows, err := s.db.QueryContext(ctx, "SELECT model FROM config_versions WHERE "+where, args...)
+	if err != nil {
+		return 0, 0, err
+	}
+	candidates := map[string]bool{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			rows.Close()
+			return 0, 0, err
+		}
+		for _, id := range uuidRe.FindAllString(m, -1) {
+			candidates[id] = true
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, 0, err
+	}
+	res, err := s.db.ExecContext(ctx, "DELETE FROM config_versions WHERE "+where, args...)
+	if err != nil {
+		return 0, 0, err
+	}
+	n, _ := res.RowsAffected()
+	versions = int(n)
+
+	for id := range candidates {
+		// Still named by a remaining version, by the settings (PKI, SSO,
+		// backups live there) or by a site: keep.
+		var used bool
+		err := s.db.QueryRowContext(ctx, `SELECT
+			    EXISTS(SELECT 1 FROM config_versions WHERE INSTR(model, ?) > 0)
+			 OR EXISTS(SELECT 1 FROM settings WHERE INSTR(v, ?) > 0)
+			 OR EXISTS(SELECT 1 FROM sites WHERE cert_id = ? OR INSTR(options, ?) > 0 OR INSTR(upstreams, ?) > 0)`,
+			id, id, id, id, id).Scan(&used)
+		if err != nil {
+			return versions, blobs, err
+		}
+		if used {
+			continue
+		}
+		res, err := s.db.ExecContext(ctx, "DELETE FROM blobs WHERE id = ?", id)
+		if err != nil {
+			return versions, blobs, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			blobs++
+		}
+	}
+	return versions, blobs, nil
+}
+
+// CountVersions returns how many config versions are stored.
+func (s *Store) CountVersions(ctx context.Context) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM config_versions").Scan(&n)
+	return n, err
 }
 
 // ---------- audit ----------

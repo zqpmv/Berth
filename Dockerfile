@@ -21,4 +21,6 @@ COPY --from=build --chown=65532:65532 /out/backups /var/lib/caddy-panel/backups
 USER 65532:65532
 EXPOSE 8080
 LABEL org.opencontainers.image.title="Berth" org.opencontainers.image.description="Web UI for Caddy: container discovery, local CA, backups"
+# The panel answers /healthz only while its database is reachable.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD ["/panel", "healthcheck"]
 ENTRYPOINT ["/panel"]

@@ -87,6 +87,9 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 type historyData struct {
 	Versions []store.Version
 	Current  int64
+	Total    int // stored versions; the page lists the newest
+	Keep     int // retention: versions and days, 0 = no limit
+	Days     int
 }
 
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +100,10 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := historyData{Versions: vs}
+	d.Total, _ = s.st.CountVersions(ctx)
+	if st, err := s.st.Settings(ctx); err == nil {
+		d.Keep, d.Days = st.HistoryKeep, st.HistoryDays
+	}
 	if last, err := s.st.LastApplied(ctx); err == nil {
 		d.Current = last.ID
 	}
@@ -211,6 +218,13 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 	st.AutoPublish = r.FormValue("auto_publish") == "on"
 	st.HTTPPort, _ = strconv.Atoi(r.FormValue("http_port"))
 	st.HTTPSPort, _ = strconv.Atoi(r.FormValue("https_port"))
+	// Absent fields keep their values: other clients post this form too.
+	if r.Form.Has("history_keep") {
+		st.HistoryKeep, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("history_keep")))
+	}
+	if r.Form.Has("history_days") {
+		st.HistoryDays, _ = strconv.Atoi(strings.TrimSpace(r.FormValue("history_days")))
+	}
 
 	d := s.settingsData(ctx)
 	d.S = st
@@ -232,6 +246,8 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 		d.Error = "Invalid ports"
 	case st.ACMEEmail != "" && !strings.Contains(st.ACMEEmail, "@"):
 		d.Error = "Invalid email"
+	case st.HistoryKeep < 0 || st.HistoryKeep > 100000 || st.HistoryDays < 0 || st.HistoryDays > 36500:
+		d.Error = T(pickLang(r), "se.history_invalid")
 	}
 	if d.Error == "" {
 		_, err := s.cfg.Applier.Change(ctx, s.actor(r), "update settings",

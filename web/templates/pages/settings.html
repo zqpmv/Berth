@@ -34,6 +34,15 @@
       <label>{{$.T "se.root_host"}}<input name="root_host" value="{{.S.RootHost}}" placeholder="ca.home.lan" spellcheck="false"></label>
     </section>
 
+    <section class="card" id="history">
+      <h2>{{$.T "se.history"}}</h2>
+      <div class="field-row">
+        <label>{{$.T "se.history_keep"}}<input type="number" name="history_keep" min="0" max="100000" value="{{.S.HistoryKeep}}"></label>
+        <label>{{$.T "se.history_days"}}<input type="number" name="history_days" min="0" max="36500" value="{{.S.HistoryDays}}"></label>
+      </div>
+      <small class="hint">{{$.T "se.history_hint"}}</small>
+    </section>
+
     <section class="card" id="autopublish">
       <h2>{{$.T "ap.title"}}</h2>
       <label class="check"><input type="checkbox" name="auto_publish" {{if .S.AutoPublish}}checked{{end}}><span>{{$.T "ap.enable"}}<small class="hint">{{$.T "ap.hint"}}</small></span></label>

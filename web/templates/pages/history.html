@@ -3,6 +3,9 @@
 <div class="page">
   <div class="page-head"><div><h1>{{.T "hi.title"}}</h1></div></div>
   {{with .Data}}
+  <p class="hint">{{$.T "hi.stored" .Total}}
+    {{if and (eq .Keep 0) (eq .Days 0)}}{{$.T "hi.keep_all"}}{{else}}{{if .Keep}}{{$.T "hi.keep_n" .Keep}}{{end}} {{if .Days}}{{$.T "hi.keep_days" .Days}}{{end}}{{end}}
+    {{if eq $.User.Role "admin"}}<a href="/settings#history">{{$.T "hi.change"}}</a>{{end}}</p>
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>{{$.T "hi.version"}}</th><th>{{$.T "hi.when"}}</th><th>{{$.T "hi.who"}}</th><th>{{$.T "hi.comment"}}</th><th>{{$.T "common.status"}}</th></tr></thead>
