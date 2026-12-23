@@ -6,7 +6,7 @@ services:
     image: berth/caddy:it-dns # built by dns01.prepare.sh
 
   bind:
-    image: internetsystemsconsortium/bind9:9.20
+    image: internetsystemsconsortium/bind9:9.21
     # The zone must be writable for dynamic updates: start from a copy.
     entrypoint: ["/bin/sh", "-c", "cp /zone/dns01.test.zone /var/lib/bind/ && chown bind /var/lib/bind/dns01.test.zone && exec /usr/sbin/named -u bind -g -c /etc/bind/named.conf"]
     volumes:
