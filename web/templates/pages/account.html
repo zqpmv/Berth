@@ -69,6 +69,7 @@
       <input type="text" name="username" value="{{.U.Username}}" autocomplete="username" hidden>
       <label>{{$.T "ac.current"}}<input type="password" name="current_password" autocomplete="current-password" required></label>
       <label>{{$.T "ac.new"}}<input type="password" name="password" autocomplete="new-password" minlength="12" required><small class="hint">{{$.T "ac.new_hint"}}</small></label>
+      <label>{{$.T "ac.repeat"}}<input type="password" name="password2" autocomplete="new-password" minlength="12" required></label>
       <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "ac.change"}}</button></div>
     </form>
   </section>

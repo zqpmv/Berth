@@ -24,7 +24,7 @@ var securityMessages = map[string]map[string]string{
 		"us.created": "Пользователь создан.", "us.exists": "Такой пользователь уже есть.",
 		"us.self": "Нельзя сделать это со своей учётной записью.", "us.last_admin": "Должен остаться хотя бы один активный администратор.",
 
-		"ac.title": "Мой аккаунт", "ac.password": "Пароль", "ac.current": "Текущий пароль", "ac.new": "Новый пароль",
+		"ac.title": "Мой аккаунт", "ac.password": "Пароль", "ac.current": "Текущий пароль", "ac.new": "Новый пароль", "ac.repeat": "Повторите новый пароль",
 		"ac.new_hint": "Не короче 12 символов. Остальные сеансы будут завершены.", "ac.change": "Сменить пароль",
 		"ac.bad_current": "Текущий пароль или код неверен.", "ac.sso_only": "Вы входите через SSO; пароля у этой учётной записи нет.",
 		"ac.sessions": "Сеансы", "ac.device": "Устройство", "ac.since": "Начат", "ac.this": "этот", "ac.end": "Завершить",
@@ -119,7 +119,7 @@ var securityMessages = map[string]map[string]string{
 		"us.created": "User created.", "us.exists": "That user already exists.",
 		"us.self": "You cannot do this to your own account.", "us.last_admin": "At least one active admin must remain.",
 
-		"ac.title": "My account", "ac.password": "Password", "ac.current": "Current password", "ac.new": "New password",
+		"ac.title": "My account", "ac.password": "Password", "ac.current": "Current password", "ac.new": "New password", "ac.repeat": "Repeat new password",
 		"ac.new_hint": "At least 12 characters. Your other sessions end.", "ac.change": "Change password",
 		"ac.bad_current": "The current password or code is wrong.", "ac.sso_only": "You sign in through SSO; this account has no password.",
 		"ac.sessions": "Sessions", "ac.device": "Device", "ac.since": "Started", "ac.this": "this one", "ac.end": "End",
