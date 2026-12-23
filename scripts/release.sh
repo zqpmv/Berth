@@ -50,7 +50,8 @@ if [[ $dry == --dry-run ]]; then
 fi
 
 [[ $(git branch --show-current) == main ]] || die "switch to main first"
-[[ -z $(git status --porcelain) ]] || die "the working tree has uncommitted changes"
+# Untracked files do not get into the release commit and do not block it.
+[[ -z $(git status --porcelain --untracked-files=no) ]] || die "the working tree has uncommitted changes"
 git fetch -q origin main --tags
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || die "main differs from origin/main: pull or push first"
 ! git rev-parse -q --verify "refs/tags/v$version" >/dev/null || die "tag v$version already exists"
