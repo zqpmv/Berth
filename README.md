@@ -70,7 +70,7 @@ go run github.com/mxschmitt/playwright-go/cmd/playwright install chromium
 SCREENSHOTS_DIR=docs/screenshots go test -tags browser -run Browser ./internal/web/
 ```
 
-Offline-тест всего стека в Docker-сети `internal: true` со step-ca: `test/offline/run.sh`. Подробно — [docs/development.md](docs/development.md).
+Offline-тест всего стека в Docker-сети `internal: true` со step-ca: `test/offline/run.sh`. Сценарии с настоящими HAProxy, OTLP-коллектором, Pebble, BIND, Keycloak, Authelia и Authentik: `test/integration/run.sh all`. Подробно — [docs/development.md](docs/development.md).
 
 Без `CADDY_BIN` и `PANEL_TEST_DSN` интеграционные тесты пропускаются, юнит-тесты выполняются. `CADDY_DNS_BIN` — Caddy, собранный xcaddy с `github.com/caddy-dns/cloudflare`; с ним golden-тесты DNS-01 тоже проходят через `caddy validate`.
 

@@ -17,7 +17,10 @@ COPY entrypoint.sh /entrypoint.sh
 # The builder sets cap_net_bind_service on the binary; with cap_drop: ALL and
 # no-new-privileges the kernel then refuses to exec it ("Operation not
 # permitted"). Ports are opened by the sysctl instead, so drop the file caps.
-RUN setcap -r /usr/bin/caddy \
+# The legacy (non-BuildKit) builder loses them in COPY already, and setcap -r
+# fails on a file without capabilities: that is fine.
+RUN { setcap -r /usr/bin/caddy 2>/dev/null || true; } \
+ && ! getcap /usr/bin/caddy | grep -q . \
  && chmod 0755 /entrypoint.sh \
  && mkdir -p /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy \
  && chown -R 65532:65532 /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy

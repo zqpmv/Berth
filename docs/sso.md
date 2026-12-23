@@ -31,7 +31,7 @@ Berth работает как OIDC-клиент (authorization code + PKCE S256,
 1. *Applications → Create with provider* → **OAuth2/OpenID Provider**.
 2. Client type: **Confidential**. Redirect URIs: `strict` + адрес из панели.
 3. Scopes по умолчанию (`openid`, `email`, `profile`) подходят: стандартный mapping `profile` уже отдаёт claim `groups` с именами групп.
-4. Issuer URL в панели: `https://authentik.home.lan/application/o/<slug приложения>/` (со слешем в конце; режим issuer по умолчанию — «per provider»).
+4. Issuer URL в панели: `https://authentik.home.lan/application/o/<slug приложения>/` (со слешем в конце; режим issuer по умолчанию — «per provider»). Если слеш забыть, панель добавит его сама.
 5. Создайте группы, например `berth-admins`, `berth-editors`, и впишите их в панель.
 
 ## Keycloak

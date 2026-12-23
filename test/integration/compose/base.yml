@@ -4,7 +4,7 @@
 # both files together and runs the checker (a Go test binary) inside.
 services:
   caddy:
-    image: ${IT_CADDY_IMAGE:-berth/caddy:local}
+    image: berth/caddy:local
     sysctls:
       net.ipv4.ip_unprivileged_port_start: 0
     user: "65532:65532"

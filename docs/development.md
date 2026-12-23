@@ -25,6 +25,7 @@ PANEL_TEST_DSN='root:root@tcp(127.0.0.1:13306)/' CADDY_BIN=~/bin/caddy CADDY_DNS
 | `TestOnDemandTLS` | ask-эндпоинт и выпуск по первому запросу |
 | `-tags browser TestBrowserFlow` | headless Chromium: весь интерфейс, без ошибок консоли и CSP; скриншоты в `SCREENSHOTS_DIR` |
 | `test/offline/run.sh` | весь стек в Docker-сети `internal: true` + step-ca + whoami |
+| `test/integration/run.sh` | стек рядом с настоящими HAProxy, OTLP-коллектором, Pebble, BIND, Keycloak, Authelia, Authentik |
 
 ## Offline-тест
 
@@ -34,6 +35,26 @@ KEEP=1 test/offline/run.sh   # оставить стек для разбора
 ```
 
 Проверяет, что из сети нет выхода в интернет, проходит мастер в офлайн-режиме, выпускает сертификат встроенным CA, подключает step-ca как ACME-источник (HTTP-01 внутри сети) и получает от него сертификат, проверяет ask-эндпоинт, создаёт зашифрованную копию.
+
+## Интеграционные сценарии
+
+Проверки с настоящим сторонним ПО: HAProxy, OpenTelemetry Collector, Pebble, BIND, Keycloak, Authelia, Authentik. Нужны Docker и Go. Образы скачиваются перед запуском; сама тестовая сеть — `internal: true`.
+
+```sh
+test/integration/run.sh haproxy            # один сценарий
+test/integration/run.sh light              # быстрые: haproxy otlp ech pebble keycloak authelia (они же в CI)
+test/integration/run.sh all                # все восемь, с dns01 и authentik — около 10 минут и 2 ГБ образов
+KEEP=1 test/integration/run.sh keycloak    # оставить стек для разбора
+```
+
+Устройство:
+
+- `compose/base.yml` — Caddy, панель и MariaDB, собранные из текущих исходников; `compose/<сценарий>.yml` добавляет стороннее ПО.
+- Проверяющая программа — тесты Go из `test/integration` с тегом `integration`. `run.sh` собирает их в один бинарник и запускает его в контейнере внутри сети сценария.
+- `compose/<сценарий>.prepare.sh`, если есть, готовит то, чего нельзя держать в репозитории: ключ подписи для Authelia, образ Caddy с DNS-модулем.
+- Все пароли и ключи в `compose/` — одноразовые тестовые значения.
+
+Версии образов в `compose/*.yml` закреплены и обновляются вручную: Dependabot эти файлы не видит.
 
 ## Редактор кода
 
@@ -47,4 +68,4 @@ CI пересобирает бандл и проверяет, что он сов
 
 ## CI
 
-`.github/workflows/ci.yml`: golangci-lint (`.golangci.yml`), gofmt + go vet, все тесты с MariaDB-сервисом и Caddy из xcaddy (`-race`), сверка бандла редактора, offline-тест, мультиархитектурные образы `linux/amd64` + `linux/arm64` (buildx + QEMU) в GHCR при push в main и по тегам `v*`.
+`.github/workflows/ci.yml`: golangci-lint (`.golangci.yml`), gofmt + go vet, все тесты с MariaDB-сервисом и Caddy из xcaddy (`-race`), сверка бандла редактора, offline-тест, интеграционные сценарии набора `light`, мультиархитектурные образы `linux/amd64` + `linux/arm64` (buildx + QEMU) в GHCR при push в main и по тегам `v*`.
