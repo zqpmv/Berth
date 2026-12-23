@@ -1,0 +1,53 @@
+# A real Authentik (server, worker, PostgreSQL) set up by a blueprint the way
+# docs/sso.md describes, published through Caddy with a certificate from the
+# panel's own CA. Heavy: about 1 GB of images and a few minutes to start.
+x-authentik-env: &authentik-env
+  AUTHENTIK_SECRET_KEY: integration-test-secret-key-0123456789-0123456789
+  AUTHENTIK_POSTGRESQL__HOST: postgresql
+  AUTHENTIK_POSTGRESQL__USER: authentik
+  AUTHENTIK_POSTGRESQL__NAME: authentik
+  AUTHENTIK_POSTGRESQL__PASSWORD: authentik-db-password
+  AUTHENTIK_WEB__BASE_URL: https://authentik.it.lan
+  AUTHENTIK_BOOTSTRAP_PASSWORD: authentik-admin-password
+  # The test network has no internet.
+  AUTHENTIK_DISABLE_UPDATE_CHECK: "true"
+  AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+  AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+  AUTHENTIK_AVATARS: initials
+
+services:
+  caddy:
+    networks:
+      it:
+        aliases: [authentik.it.lan]
+
+  postgresql:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: authentik
+      POSTGRES_DB: authentik
+      POSTGRES_PASSWORD: authentik-db-password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d authentik -U authentik"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    networks: [it]
+
+  authentik:
+    image: ghcr.io/goauthentik/server:2026.11.1
+    command: ["server"]
+    environment: *authentik-env
+    depends_on:
+      postgresql: {condition: service_healthy}
+    networks: [it]
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2026.11.1
+    command: ["worker"]
+    environment: *authentik-env
+    volumes:
+      - ./authentik-blueprint.yaml:/blueprints/custom/berth.yaml:ro
+    depends_on:
+      postgresql: {condition: service_healthy}
+    networks: [it]

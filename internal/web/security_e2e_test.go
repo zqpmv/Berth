@@ -353,6 +353,15 @@ type fakeIdP struct {
 	// required claims; username, email and groups come from /userinfo.
 	minimal bool
 	issued  map[string]string // access token -> user
+	// slash: the issuer identifier ends with "/", as Authentik's does.
+	slash bool
+}
+
+func (p *fakeIdP) issuer() string {
+	if p.slash {
+		return p.srv.URL + "/"
+	}
+	return p.srv.URL
 }
 
 type idpGrant struct{ nonce, challenge, user string }
@@ -365,7 +374,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 	iss := p.srv.URL
 	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{
-			"issuer": iss, "authorization_endpoint": iss + "/authorize", "token_endpoint": iss + "/token",
+			"issuer": p.issuer(), "authorization_endpoint": iss + "/authorize", "token_endpoint": iss + "/token",
 			"jwks_uri": iss + "/jwks", "userinfo_endpoint": iss + "/userinfo",
 			"response_types_supported": []string{"code"}, "subject_types_supported": []string{"public"},
 			"id_token_signing_alg_values_supported": []string{"RS256"},
@@ -410,7 +419,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 			return
 		}
 		cm := map[string]any{
-			"iss": iss, "aud": "berth", "sub": "sub-" + g.user, "nonce": g.nonce,
+			"iss": p.issuer(), "aud": "berth", "sub": "sub-" + g.user, "nonce": g.nonce,
 			"iat": time.Now().Unix(), "exp": time.Now().Add(5 * time.Minute).Unix(),
 		}
 		if !minimal {
@@ -558,5 +567,46 @@ func TestOIDCLogin(t *testing.T) {
 	_, _ = c.do(t, "GET", "/auth/oidc/start", nil, nil)
 	if resp, _ := c.do(t, "GET", "/auth/oidc/callback?code=x&state=forged", nil, nil); resp.StatusCode == 303 {
 		t.Fatal("forged state accepted")
+	}
+}
+
+// Authentik's issuer identifier ends with a slash, Keycloak's does not, and
+// the provider's discovery document must match the configured value exactly.
+// The panel keeps the address as typed and, when only the slash is wrong,
+// corrects it instead of refusing the provider.
+func TestOIDCIssuerTrailingSlash(t *testing.T) {
+	idp := newFakeIdP(t)
+	idp.slash = true
+	e := setupWith(t, nil)
+	csrf := e.firstRun(t, true)
+	save := func(issuer string) {
+		t.Helper()
+		form := url.Values{"_csrf": {csrf}, "enabled": {"on"}, "issuer": {issuer}, "client_id": {"berth"}, "client_secret": {"s3cret"},
+			"scopes": {"openid profile email"}, "groups_claim": {"groups"}, "admin_groups": {"berth-admins"}, "auto_create": {"on"}}
+		if resp, body := e.do(t, "POST", "/settings/oidc", form, nil); resp.StatusCode != 303 {
+			t.Fatalf("save oidc with issuer %q: %d\n%s", issuer, resp.StatusCode, body)
+		}
+		c, err := e.st.OIDC(context.Background())
+		if err != nil || c.Issuer != idp.srv.URL+"/" {
+			t.Fatalf("typed %q, stored issuer %q (%v), want the provider's own %q", issuer, c.Issuer, err, idp.srv.URL+"/")
+		}
+	}
+	save(idp.srv.URL + "/") // as the provider documents it
+	save(idp.srv.URL)       // slash forgotten: corrected
+
+	idp.as("dana", "berth-admins")
+	if resp, body := e.as().ssoLogin(t); resp.StatusCode != 303 || resp.Header.Get("Location") != "/" {
+		t.Fatalf("login with a slash-terminated issuer: %d %s", resp.StatusCode, body)
+	}
+
+	// And the other way round: a slash typed for a provider without one.
+	idp.slash = false
+	form := url.Values{"_csrf": {csrf}, "enabled": {"on"}, "issuer": {idp.srv.URL + "/"}, "client_id": {"berth"}, "client_secret": {"s3cret"},
+		"scopes": {"openid profile email"}, "groups_claim": {"groups"}, "admin_groups": {"berth-admins"}, "auto_create": {"on"}}
+	if resp, body := e.do(t, "POST", "/settings/oidc", form, nil); resp.StatusCode != 303 {
+		t.Fatalf("save oidc with an extra slash: %d\n%s", resp.StatusCode, body)
+	}
+	if c, _ := e.st.OIDC(context.Background()); c.Issuer != idp.srv.URL {
+		t.Fatalf("stored issuer %q, want %q", c.Issuer, idp.srv.URL)
 	}
 }

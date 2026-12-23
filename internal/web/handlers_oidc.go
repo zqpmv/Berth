@@ -410,7 +410,7 @@ func (s *Server) oidcSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	old, _ := s.st.OIDC(ctx)
 	c := model.OIDCConfig{
-		Enabled: r.FormValue("enabled") == "on", Issuer: strings.TrimRight(trimmed(r, "issuer"), "/"),
+		Enabled: r.FormValue("enabled") == "on", Issuer: trimmed(r, "issuer"),
 		ClientID: trimmed(r, "client_id"), ClientSecret: old.ClientSecret,
 		Scopes: strings.Fields(r.FormValue("scopes")), ButtonLabel: trimmed(r, "button_label"),
 		GroupsClaim: trimmed(r, "groups_claim"), AdminGroups: splitList(r.FormValue("admin_groups")),
@@ -440,8 +440,19 @@ func (s *Server) oidcSave(w http.ResponseWriter, r *http.Request) {
 	if c.Enabled || r.FormValue("test") == "1" {
 		s.resetOIDC()
 		if _, _, err := s.oidcProvider(c); err != nil {
-			fail(T(pickLang(r), "oidc.unreachable", err.Error()))
-			return
+			// The issuer must equal the provider's own identifier to the
+			// character, and providers disagree on the trailing slash
+			// (Authentik has one, Keycloak does not): try the other form
+			// before refusing.
+			alt := c
+			if alt.Issuer = strings.TrimSuffix(c.Issuer, "/"); alt.Issuer == c.Issuer {
+				alt.Issuer += "/"
+			}
+			if _, _, err2 := s.oidcProvider(alt); err2 != nil {
+				fail(T(pickLang(r), "oidc.unreachable", err.Error()))
+				return
+			}
+			c.Issuer, d.C.Issuer = alt.Issuer, alt.Issuer
 		}
 	}
 	if r.FormValue("test") == "1" {
