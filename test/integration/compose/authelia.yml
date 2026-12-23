@@ -1,0 +1,20 @@
+# A real Authelia with the OpenID Connect client from docs/sso.md. Authelia
+# insists on HTTPS everywhere, so both it and the panel are published
+# through Caddy with certificates from the panel's own CA.
+services:
+  caddy:
+    networks:
+      it:
+        aliases: [auth.it.lan, panel.it.lan]
+
+  authelia:
+    image: authelia/authelia:4.39.28
+    environment:
+      X_AUTHELIA_CONFIG_FILTERS: template # lets the config read the key file
+    volumes:
+      - ./authelia-config.yml:/config/configuration.yml:ro
+      - ./authelia-users.yml:/users/users.yml:ro
+      # RSA key that signs ID tokens, made by authelia.prepare.sh.
+      - ../.work/authelia-oidc.pem:/keys/oidc.pem:ro
+    tmpfs: [/data]
+    networks: [it]

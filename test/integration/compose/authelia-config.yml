@@ -1,0 +1,56 @@
+# Test-only Authelia configuration; every secret here is a throw-away.
+server:
+  address: 'tcp://:9091'
+
+log:
+  level: info
+
+identity_validation:
+  reset_password:
+    jwt_secret: 'integration-test-jwt-secret-0123456789'
+
+authentication_backend:
+  file:
+    path: /users/users.yml
+    watch: false
+
+access_control:
+  default_policy: one_factor
+
+session:
+  secret: 'integration-test-session-secret-0123456789'
+  cookies:
+    - domain: 'it.lan'
+      authelia_url: 'https://auth.it.lan'
+
+storage:
+  encryption_key: 'integration-test-storage-key-0123456789'
+  local:
+    path: /data/db.sqlite3
+
+notifier:
+  filesystem:
+    filename: /data/notification.txt
+
+identity_providers:
+  oidc:
+    hmac_secret: 'integration-test-hmac-secret-0123456789'
+    jwks:
+      - key: {{ secret "/keys/oidc.pem" | mindent 10 "|" | msquote }}
+    clients:
+      # The client from docs/sso.md, except that the policy is one_factor:
+      # the test has no second factor to offer.
+      - client_id: 'berth'
+        client_name: 'Berth'
+        client_secret: '$plaintext$berth-client-secret'
+        public: false
+        authorization_policy: 'one_factor'
+        consent_mode: 'implicit'
+        require_pkce: true
+        pkce_challenge_method: 'S256'
+        redirect_uris:
+          - 'https://panel.it.lan/auth/oidc/callback'
+        scopes: ['openid', 'profile', 'email', 'groups']
+        response_types: ['code']
+        grant_types: ['authorization_code']
+        token_endpoint_auth_method: 'client_secret_basic'

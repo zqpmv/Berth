@@ -18,8 +18,9 @@ import (
 // browser is a cookie-keeping HTTP client that follows redirects by hand,
 // like a person's browser going panel → identity provider → panel.
 type browser struct {
-	t *testing.T
-	c *http.Client
+	t       *testing.T
+	c       *http.Client
+	visited []*url.URL // every URL requested, in order
 }
 
 func newBrowser(t *testing.T, roots *x509.CertPool) *browser {
@@ -39,6 +40,7 @@ type page struct {
 func (b *browser) do(req *http.Request) page {
 	b.t.Helper()
 	for i := 0; i < 20; i++ {
+		b.visited = append(b.visited, req.URL)
 		resp, err := b.c.Do(req)
 		if err != nil {
 			b.t.Fatalf("%s %s: %v", req.Method, req.URL, err)
@@ -56,6 +58,18 @@ func (b *browser) do(req *http.Request) page {
 	}
 	b.t.Fatal("too many redirects")
 	return page{}
+}
+
+// lastVisited is the latest requested URL whose path contains part.
+func (b *browser) lastVisited(part string) string {
+	b.t.Helper()
+	for i := len(b.visited) - 1; i >= 0; i-- {
+		if strings.Contains(b.visited[i].Path, part) {
+			return b.visited[i].String()
+		}
+	}
+	b.t.Fatalf("the browser never visited %q: %v", part, b.visited)
+	return ""
 }
 
 func (b *browser) get(u string) page {
@@ -106,17 +120,17 @@ func ssoConfig(p *panel, issuer string, extra url.Values) {
 	})
 }
 
-// signedInAs reports the panel role the browser session ended up with:
+// role reports the panel role the browser session ended up with:
 // "admin", "editor", "viewer", or "" when the panel did not let it in.
-func (b *browser) role(p *panel) string {
+func (b *browser) role(base string) string {
 	b.t.Helper()
-	if pg := b.get(p.base + "/"); pg.code != 200 || !strings.Contains(pg.body, "X-CSRF-Token") {
+	if pg := b.get(base + "/"); pg.code != 200 || !strings.Contains(pg.body, "X-CSRF-Token") {
 		return ""
 	}
-	if b.get(p.base+"/users").code == 200 {
+	if b.get(base+"/users").code == 200 {
 		return "admin"
 	}
-	if b.get(p.base+"/sites/new").code == 200 {
+	if b.get(base+"/sites/new").code == 200 {
 		return "editor"
 	}
 	return "viewer"
@@ -124,11 +138,12 @@ func (b *browser) role(p *panel) string {
 
 // ssoRoles runs the checks every provider must pass. login drives the
 // provider's own sign-in pages, starting from the page the panel's
-// "sign in with SSO" link leads to.
-func ssoRoles(t *testing.T, p *panel, roots *x509.CertPool, login func(b *browser, start page, user, password string) page) {
+// "sign in with SSO" link leads to. base is the panel's address as the
+// browser sees it.
+func ssoRoles(t *testing.T, p *panel, base string, roots *x509.CertPool, login func(b *browser, start page, user, password string) page) {
 	signIn := func(user string) *browser {
 		b := newBrowser(t, roots)
-		start := b.get(p.base + "/auth/oidc/start")
+		start := b.get(base + "/auth/oidc/start")
 		if start.code != 200 {
 			t.Fatalf("%s: the provider's sign-in page answered %d at %s:\n%.300s", user, start.code, start.url, start.body)
 		}
@@ -141,7 +156,7 @@ func ssoRoles(t *testing.T, p *panel, roots *x509.CertPool, login func(b *browse
 		{"carol", "", "in no mapped group and there is no default role"},
 		{"admin", "", "same name as the local password account: must not take it over"},
 	} {
-		got := signIn(c.user).role(p)
+		got := signIn(c.user).role(base)
 		if got != c.role {
 			t.Errorf("%s (%s): panel role %q, want %q", c.user, c.why, got, c.role)
 			continue

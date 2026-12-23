@@ -1,0 +1,22 @@
+# Test users; the password of each is "<name>-password".
+users:
+  alice:
+    displayname: 'Alice Test'
+    password: '$argon2id$v=19$m=16384,t=1,p=4$Hifc5Fhna0ddvJW3Mt9EQQ$Jan266Kgw19ggpPcAvTHYMD5gxUlOcVxFOR0TMnROYY'
+    email: 'alice@it.lan'
+    groups: ['berth-admins']
+  bob:
+    displayname: 'Bob Test'
+    password: '$argon2id$v=19$m=16384,t=1,p=4$5lH0Nxyg1AozO1JJIMeraQ$9rGdPbBH1UJvI6ZphKlThmLCfJSs05h1XIOxUZrln3Y'
+    email: 'bob@it.lan'
+    groups: ['berth-editors']
+  carol:
+    displayname: 'Carol Test'
+    password: '$argon2id$v=19$m=16384,t=1,p=4$8g5ihPRgQtVffGQp5akeQw$PMfcwilR+o2Cc2NGr82bvNv8GHCL1swfodD2QG8K0q0'
+    email: 'carol@it.lan'
+    groups: []
+  admin:
+    displayname: 'Admin Test'
+    password: '$argon2id$v=19$m=16384,t=1,p=4$kqtSZU02H7WrnDsztHxl5g$7oHGUvipsOi6PkX1dV4bC6spSxX5x8+CzHU8s+2zHV8'
+    email: 'admin@it.lan'
+    groups: ['berth-admins']
