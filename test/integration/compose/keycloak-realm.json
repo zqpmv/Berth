@@ -1,0 +1,116 @@
+{
+  "realm": "berth",
+  "enabled": true,
+  "groups": [
+    {
+      "name": "berth-admins"
+    },
+    {
+      "name": "berth-editors"
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@it.lan",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice-password",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/berth-admins"
+      ]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@it.lan",
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob-password",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/berth-editors"
+      ]
+    },
+    {
+      "username": "carol",
+      "enabled": true,
+      "email": "carol@it.lan",
+      "emailVerified": true,
+      "firstName": "Carol",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "carol-password",
+          "temporary": false
+        }
+      ],
+      "groups": []
+    },
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@it.lan",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "admin-password",
+          "temporary": false
+        }
+      ],
+      "groups": [
+        "/berth-admins"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "berth",
+      "name": "Berth",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "berth-client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://panel:8080/auth/oidc/callback"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

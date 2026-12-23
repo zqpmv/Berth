@@ -1,0 +1,20 @@
+# A real Keycloak, published through Caddy with a certificate from the
+# panel's own CA and set up the way docs/sso.md describes.
+services:
+  caddy:
+    networks:
+      it:
+        aliases: [keycloak.it.lan]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: https://keycloak.it.lan
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: keycloak-admin-password
+    volumes:
+      - ./keycloak-realm.json:/opt/keycloak/data/import/berth-realm.json:ro
+    networks: [it]

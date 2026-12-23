@@ -1,0 +1,24 @@
+# Pebble, Let's Encrypt's own ACME test server, as a "public" CA that demands
+# External Account Binding the way ZeroSSL does. It validates HTTP-01 and
+# TLS-ALPN-01 against Caddy on the standard ports.
+services:
+  caddy:
+    networks:
+      it:
+        aliases: [http01.it.lan, alpn.it.lan]
+
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:2.10.3
+    command: ["-config", "/pebble-config.json"]
+    environment:
+      PEBBLE_VA_NOSLEEP: "1"      # no artificial delay before validation
+      PEBBLE_WFE_NONCEREJECT: "0" # no random badNonce answers
+    volumes:
+      - ./pebble-config.json:/pebble-config.json:ro
+    networks: [it]
+
+  check:
+    volumes:
+      # Pebble's API certificate authority, taken out of the image by
+      # pebble.prepare.sh; the panel needs it as the issuer's trusted root.
+      - ../.work/pebble-minica.pem:/pebble-minica.pem:ro
