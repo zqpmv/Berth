@@ -22,7 +22,7 @@ services:
         aliases: [authentik.it.lan]
 
   postgresql:
-    image: postgres:18.7-alpine
+    image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: authentik
       POSTGRES_DB: authentik
