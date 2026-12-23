@@ -85,6 +85,8 @@ type siteForm struct {
 	Caddyfile   string
 	Saved       bool
 	TLSF        tlsForm
+	// Documented values for the handshake options.
+	TLSProtocols, TLSCiphers, TLSCurves, ClientAuthModes []string
 	// CopyOf is the site a new site is being duplicated from: its rules,
 	// headers, proxy, log and access settings are saved with the copy.
 	CopyOf string
@@ -103,6 +105,7 @@ func (s *Server) newSiteForm(ctx context.Context, site model.Site, isNew bool) s
 		f.Scheme, f.Insecure, f.ServerName = site.Upstreams[0].Scheme, site.Upstreams[0].InsecureSkipVerify, site.Upstreams[0].TLSServerName
 	}
 	f.TLSF = s.newTLSForm(ctx, siteChoice(site), true)
+	f.TLSProtocols, f.TLSCiphers, f.TLSCurves, f.ClientAuthModes = model.TLSProtocols, model.TLSCiphers, model.TLSCurves, model.ClientAuthModes
 	if !isNew {
 		p, _ := s.st.PKI(ctx)
 		f.Caddyfile = caddycfg.SiteCaddyfile(site, st, p)
@@ -148,6 +151,16 @@ func (s *Server) parseSite(r *http.Request, base model.Site) (model.Site, siteFo
 	site.LANOnly = r.FormValue("lan_only") == "on"
 	site.MaintenancePage = r.FormValue("maintenance") == "on"
 	site.Opts.OnDemandTLS = r.FormValue("on_demand") == "on" && site.TLSMode != model.TLSNone && site.TLSMode != model.TLSCustom
+	// Absent fields keep their values: the publish drawer and the API post
+	// this form without the handshake options.
+	if r.Form.Has("tls_opts") {
+		site.Opts.TLS = model.SiteTLS{
+			ProtocolMin: r.FormValue("tls_min"), ProtocolMax: r.FormValue("tls_max"),
+			Ciphers: r.Form["tls_ciphers"], Curves: r.Form["tls_curves"],
+			ClientAuth: r.FormValue("client_auth"),
+			ClientCAs:  strings.TrimSpace(strings.ReplaceAll(r.FormValue("client_cas"), "\r\n", "\n")),
+		}
+	}
 	bds, _ := s.st.BaseDomains(ctx)
 	site.Hosts = nil
 	for _, h := range splitList(r.FormValue("hosts")) {

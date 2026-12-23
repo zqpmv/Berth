@@ -23,6 +23,7 @@ func SiteCaddyfile(s model.Site, st model.Settings, pki model.PKI) string {
 	}
 	fmt.Fprintf(&b, "%s {\n", strings.Join(addrs, ", "))
 	b.WriteString(tlsCaddyfile(ch, st, pki))
+	b.WriteString(siteTLSCaddyfile(s.Opts.TLS))
 	if s.LANOnly {
 		b.WriteString("\t@outside not remote_ip private_ranges\n\trespond @outside \"Forbidden: LAN only\" 403\n")
 	}
@@ -116,4 +117,41 @@ func quoteAll(in []string) []string {
 		out[i] = fmt.Sprintf("%q", s)
 	}
 	return out
+}
+
+// siteTLSCaddyfile renders the handshake options as a second tls directive
+// (Caddy merges it with the one that chooses the certificate).
+func siteTLSCaddyfile(t model.SiteTLS) string {
+	if !t.Any() {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\ttls {\n")
+	switch {
+	case t.ProtocolMin != "" && t.ProtocolMax != "":
+		fmt.Fprintf(&b, "\t\tprotocols %s %s\n", t.ProtocolMin, t.ProtocolMax)
+	case t.ProtocolMin != "":
+		fmt.Fprintf(&b, "\t\tprotocols %s\n", t.ProtocolMin)
+	case t.ProtocolMax != "":
+		fmt.Fprintf(&b, "\t\tprotocols tls1.2 %s\n", t.ProtocolMax)
+	}
+	if len(t.Ciphers) > 0 {
+		fmt.Fprintf(&b, "\t\tciphers %s\n", strings.Join(t.Ciphers, " "))
+	}
+	if len(t.Curves) > 0 {
+		fmt.Fprintf(&b, "\t\tcurves %s\n", strings.Join(t.Curves, " "))
+	}
+	if t.ClientAuth != "" {
+		fmt.Fprintf(&b, "\t\tclient_auth {\n\t\t\tmode %s\n", t.ClientAuth)
+		if cas, err := t.ClientCACerts(); err == nil && len(cas) > 0 {
+			b.WriteString("\t\t\ttrust_pool inline {\n")
+			for _, c := range cas {
+				fmt.Fprintf(&b, "\t\t\t\t# %s\n\t\t\t\ttrust_der <base64 DER>\n", c.Subject.CommonName)
+			}
+			b.WriteString("\t\t\t}\n")
+		}
+		b.WriteString("\t\t}\n")
+	}
+	b.WriteString("\t}\n")
+	return b.String()
 }

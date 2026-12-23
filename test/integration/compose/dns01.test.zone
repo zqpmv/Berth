@@ -2,3 +2,5 @@ $TTL 5
 @   IN SOA ns.dns01.test. admin.dns01.test. (1 60 60 600 5)
 @   IN NS  ns.dns01.test.
 ns  IN A   10.89.77.30
+; ECH is published only for names that already have records.
+app IN A   10.89.77.10

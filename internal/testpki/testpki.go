@@ -96,3 +96,19 @@ func (parent Pair) Leaf(d time.Duration, names ...string) Pair {
 	}
 	return encode(der, key)
 }
+
+// Client creates a client certificate for cn, signed by parent.
+func (parent Pair) Client(cn string) Pair {
+	key := newKey()
+	tpl := &x509.Certificate{
+		SerialNumber: serial(), Subject: pkix.Name{CommonName: cn},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, parent.Cert, &key.PublicKey, parent.key)
+	if err != nil {
+		panic(err)
+	}
+	return encode(der, key)
+}

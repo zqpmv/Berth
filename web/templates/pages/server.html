@@ -150,6 +150,12 @@
       </div>
     </fieldset>
     <label>ech {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#ech"}}<input name="ech" class="mono" value="{{join $o.ECH " "}}" placeholder="ech.example.com"><small class="hint">{{$.T "sv.ech_hint"}}</small></label>
+    <label>{{$.T "sv.ech_dns"}} {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https#enabling-ech"}}
+      <select name="ech_dns">
+        <option value="">{{$.T "sv.ech_dns_none"}}</option>
+        {{range $d.DNSIssuers}}<option value="{{.ID}}" {{if eq .ID $o.ECHDNS}}selected{{end}}>{{.Name}} — {{.DNSProvider}}</option>{{end}}
+      </select>
+      <small class="hint">{{$.T "sv.ech_dns_hint"}}</small></label>
   </section>
 
   <section class="card" id="servers">

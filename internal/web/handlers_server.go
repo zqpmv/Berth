@@ -34,6 +34,7 @@ type serverData struct {
 	HTTPSPort  int
 	LogDir     string
 	EventsMods []string
+	DNSIssuers []model.Issuer // certificate sources that have a DNS provider
 	Error      string
 	Fragment   string
 	Saved      bool
@@ -46,6 +47,13 @@ func (s *Server) serverData(ctx context.Context, o model.ServerOptions) serverDa
 	d.Logs = append(append([]model.NamedLog{}, o.Logs...), model.NamedLog{})
 	d.ErrorPages = append(append([]model.ErrorPage{}, o.ErrorPages...), model.ErrorPage{})
 	d.Caddyfile = caddycfg.ServerCaddyfile(o, st.HTTPPort, st.HTTPSPort, d.LogDir)
+	if p, err := s.st.PKI(ctx); err == nil {
+		for _, is := range p.Issuers {
+			if is.Challenge == model.ChallengeDNS {
+				d.DNSIssuers = append(d.DNSIssuers, is)
+			}
+		}
+	}
 	for _, m := range s.cfg.Applier.Status().Modules {
 		if strings.HasPrefix(m, "events.handlers.") {
 			d.EventsMods = append(d.EventsMods, m)
@@ -132,8 +140,9 @@ func parseServerForm(r *http.Request, cur model.ServerOptions) model.ServerOptio
 		KeyType: r.FormValue("key_type"), CertLifetime: trimmed(r, "cert_lifetime"),
 		TLSResolvers: words(r, "tls_resolvers"), PreferredSmallest: r.FormValue("preferred_smallest") == "on",
 		PreferredRootCN: lines(r, "preferred_root_cn"), PreferredAnyCN: lines(r, "preferred_any_cn"),
-		ECH:   words(r, "ech"),
-		HTTPS: parseServerConf(r, "https_"), HTTP: parseServerConf(r, "http_"),
+		ECH:    words(r, "ech"),
+		ECHDNS: strings.TrimSpace(r.FormValue("ech_dns")),
+		HTTPS:  parseServerConf(r, "https_"), HTTP: parseServerConf(r, "http_"),
 		ErrorPages: parseErrorPages(r),
 	}
 	o.DefaultLog.Name = ""

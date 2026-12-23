@@ -5,6 +5,7 @@ package caddycfg
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -81,6 +82,8 @@ type builder struct {
 	groups              map[string]*policyGroup
 	seen                map[string]string
 	custom              []model.Site // enabled sites with uploaded certs
+	tlsSites            []model.Site // enabled HTTPS sites that need their own TLS connection policy
+	clientAuth          bool         // some site asks for client certificates
 	usedCert            map[string]bool
 	named               map[string]json.RawMessage // named routes from compiled fragments
 	httpPort, httpsPort int
@@ -151,12 +154,24 @@ func Build(d model.Desired) ([]byte, error) {
 		}
 		switch ch.Mode {
 		case model.TLSNone:
+			if s.Opts.TLS.Any() {
+				return fmt.Errorf("site %s: TLS versions and client certificates need HTTPS, and the site is served over plain HTTP", s.Name)
+			}
 			httpRoutes = append(httpRoutes, r)
 			return nil
 		case model.TLSCustom:
 			s.CertID = ch.Cert
 			c.custom = append(c.custom, s)
 			c.usedCert[ch.Cert] = true
+		default:
+			s.CertID = ""
+		}
+		if ch.Mode == model.TLSCustom || s.Opts.TLS.Any() {
+			c.tlsSites = append(c.tlsSites, s)
+			c.clientAuth = c.clientAuth || s.Opts.TLS.ClientAuth != ""
+		}
+		switch ch.Mode {
+		case model.TLSCustom:
 		default:
 			var own []string
 			for _, h := range s.Hosts {
@@ -308,19 +323,31 @@ func Build(d model.Desired) ([]byte, error) {
 			"listen": []string{fmt.Sprintf(":%d", httpsPort)},
 			"routes": httpsRoutes,
 		}
-		if len(c.custom) > 0 {
+		if len(c.tlsSites) > 0 {
 			var pols []any
 			var skip []string
-			for _, s := range c.custom {
-				pols = append(pols, obj{
-					"match":                 obj{"sni": uniqSorted(s.Hosts)},
-					"certificate_selection": obj{"any_tag": []string{CertTag(s.CertID)}},
-				})
-				skip = append(skip, s.Hosts...)
+			for _, s := range c.tlsSites {
+				pol, err := sitePolicy(s)
+				if err != nil {
+					return nil, err
+				}
+				pols = append(pols, pol)
+				if s.CertID != "" {
+					skip = append(skip, s.Hosts...)
+				}
 			}
 			// The empty policy keeps TLS working for every other host.
 			srv["tls_connection_policies"] = append(pols, obj{})
-			srv["automatic_https"] = obj{"skip_certificates": uniqSorted(skip)}
+			if len(skip) > 0 {
+				srv["automatic_https"] = obj{"skip_certificates": uniqSorted(skip)}
+			}
+		}
+		// A policy is chosen by the SNI of the handshake, a site by the Host
+		// header. Caddy refuses requests where the two differ once client
+		// certificates are in use (strict_sni_host); switching that off
+		// would let anyone reach a protected site through another name.
+		if c.clientAuth && st.Server.HTTPS.StrictSNIHost == "insecure_off" {
+			return nil, fmt.Errorf("a site asks for client certificates, so strict_sni_host must not be insecure_off (Server page): the protection could be bypassed")
 		}
 		if len(c.named) > 0 {
 			srv["named_routes"] = c.named
@@ -369,7 +396,27 @@ func Build(d model.Desired) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if tlsApp = c.applyTLSGlobals(tlsApp); tlsApp != nil {
+	tlsApp = c.applyTLSGlobals(tlsApp)
+	if id := st.Server.ECHDNS; id != "" {
+		// Caddy publishes the ECH configs as HTTPS records of every site
+		// name through the tls app's DNS provider.
+		is := pki.Issuer(id)
+		if is == nil || is.Challenge != model.ChallengeDNS {
+			return nil, fmt.Errorf("ECH publication: certificate source %q is missing or does not use DNS-01", id)
+		}
+		if st.Offline && is.Public {
+			return nil, fmt.Errorf("ECH publication through %s needs the internet, which offline mode forbids", is.Name)
+		}
+		prov, err := c.dnsProvider(is)
+		if err != nil {
+			return nil, err
+		}
+		if tlsApp == nil {
+			tlsApp = obj{}
+		}
+		tlsApp["dns"] = prov
+	}
+	if tlsApp != nil {
 		apps["tls"] = tlsApp
 	}
 	if len(st.RawApps) > 0 {
@@ -475,6 +522,65 @@ func (c *builder) secret(id, what string) (string, error) {
 	return v, nil
 }
 
+// sitePolicy is the TLS connection policy of one site: it applies to the
+// handshakes whose SNI is one of the site's host names.
+func sitePolicy(s model.Site) (obj, error) {
+	pol := obj{"match": obj{"sni": uniqSorted(s.Hosts)}}
+	if s.CertID != "" {
+		pol["certificate_selection"] = obj{"any_tag": []string{CertTag(s.CertID)}}
+	}
+	t := s.Opts.TLS
+	if t.ProtocolMin != "" {
+		pol["protocol_min"] = t.ProtocolMin
+	}
+	if t.ProtocolMax != "" {
+		pol["protocol_max"] = t.ProtocolMax
+	}
+	if len(t.Ciphers) > 0 {
+		pol["cipher_suites"] = t.Ciphers
+	}
+	if len(t.Curves) > 0 {
+		pol["curves"] = t.Curves
+	}
+	if t.ClientAuth != "" {
+		ca := obj{"mode": t.ClientAuth}
+		cas, err := t.ClientCACerts()
+		if err != nil {
+			return nil, fmt.Errorf("site %s: %w", s.Name, err)
+		}
+		if len(cas) > 0 {
+			der := make([]string, len(cas))
+			for i, c := range cas {
+				der[i] = base64.StdEncoding.EncodeToString(c.Raw)
+			}
+			ca["ca"] = obj{"provider": "inline", "trusted_ca_certs": der}
+		}
+		pol["client_authentication"] = ca
+	}
+	return pol, nil
+}
+
+// dnsProvider is the dns.providers.* module of a DNS-01 issuer with its
+// credentials.
+func (c *builder) dnsProvider(is *model.Issuer) (obj, error) {
+	prov := obj{}
+	if is.DNSCredentials != "" {
+		raw, err := c.secret(is.DNSCredentials, "issuer "+is.Name+" DNS credentials")
+		if err != nil {
+			return nil, err
+		}
+		var params map[string]string
+		if err := json.Unmarshal([]byte(raw), &params); err != nil {
+			return nil, fmt.Errorf("issuer %s: DNS credentials are not a JSON object", is.Name)
+		}
+		for k, v := range params {
+			prov[k] = v
+		}
+	}
+	prov["name"] = is.DNSProvider
+	return prov, nil
+}
+
 func (c *builder) acmeIssuer(id string) (obj, string, error) {
 	st := c.d.Settings
 	if id == "" { // built-in Let's Encrypt
@@ -509,21 +615,10 @@ func (c *builder) acmeIssuer(id string) (obj, string, error) {
 	case model.ChallengeALPN:
 		iss["challenges"] = obj{"http": disabled}
 	case model.ChallengeDNS:
-		prov := obj{}
-		if is.DNSCredentials != "" {
-			raw, err := c.secret(is.DNSCredentials, "issuer "+is.Name+" DNS credentials")
-			if err != nil {
-				return nil, "", err
-			}
-			var params map[string]string
-			if err := json.Unmarshal([]byte(raw), &params); err != nil {
-				return nil, "", fmt.Errorf("issuer %s: DNS credentials are not a JSON object", is.Name)
-			}
-			for k, v := range params {
-				prov[k] = v
-			}
+		prov, err := c.dnsProvider(is)
+		if err != nil {
+			return nil, "", err
 		}
-		prov["name"] = is.DNSProvider
 		dns := obj{"provider": prov}
 		if len(is.DNSResolvers) > 0 {
 			dns["resolvers"] = is.DNSResolvers

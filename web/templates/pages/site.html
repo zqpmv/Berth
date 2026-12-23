@@ -64,6 +64,29 @@
         <p class="hint" x-show="isCustom">{{$.T "pub.what_tls_custom"}}</p>
         <p class="hint" x-show="isNone">{{$.T "pub.what_tls_none"}}</p>
         <label class="check"><input type="checkbox" name="on_demand" {{if .Site.Opts.OnDemandTLS}}checked{{end}}><span>{{$.T "od.label"}} {{template "docs" dict "Base" $.DocsBase "Path" "automatic-https#on-demand-tls"}}<small class="hint">{{$.T "od.hint"}}</small></span></label>
+        <details class="sub" {{if .Site.Opts.TLS.Any}}open{{end}}>
+          <summary>{{$.T "stls.title"}} {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/directives/tls"}}</summary>
+          <input type="hidden" name="tls_opts" value="1">
+          <p class="hint">{{$.T "stls.hint"}}</p>
+          <div class="field-row">
+            <label>{{$.T "stls.min"}}<select name="tls_min"><option value="">{{$.T "stls.default"}}</option>{{range .TLSProtocols}}<option value="{{.}}" {{if eq . $.Data.Site.Opts.TLS.ProtocolMin}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+            <label>{{$.T "stls.max"}}<select name="tls_max"><option value="">{{$.T "stls.default"}}</option>{{range .TLSProtocols}}<option value="{{.}}" {{if eq . $.Data.Site.Opts.TLS.ProtocolMax}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+          </div>
+          <fieldset class="sub"><legend>{{$.T "stls.ciphers"}}</legend>
+            {{range .TLSCiphers}}<label class="check"><input type="checkbox" name="tls_ciphers" value="{{.}}" {{if has $.Data.Site.Opts.TLS.Ciphers .}}checked{{end}}><span class="mono small">{{.}}</span></label>{{end}}
+            <small class="hint">{{$.T "stls.ciphers_hint"}}</small>
+          </fieldset>
+          <fieldset class="sub"><legend>{{$.T "stls.curves"}}</legend>
+            {{range .TLSCurves}}<label class="check"><input type="checkbox" name="tls_curves" value="{{.}}" {{if has $.Data.Site.Opts.TLS.Curves .}}checked{{end}}><span class="mono small">{{.}}</span></label>{{end}}
+          </fieldset>
+          <fieldset class="sub"><legend>{{$.T "stls.client"}}</legend>
+            <label>{{$.T "stls.mode"}}<select name="client_auth">
+              <option value="">{{$.T "stls.mode_off"}}</option>
+              {{range .ClientAuthModes}}<option value="{{.}}" {{if eq . $.Data.Site.Opts.TLS.ClientAuth}}selected{{end}}>{{.}} — {{$.T (printf "stls.mode_%s" .)}}</option>{{end}}
+            </select></label>
+            <label>{{$.T "stls.cas"}}<textarea name="client_cas" rows="6" class="mono small" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{.Site.Opts.TLS.ClientCAs}}</textarea><small class="hint">{{$.T "stls.cas_hint"}}</small></label>
+          </fieldset>
+        </details>
       </section>
 
       <section role="tabpanel" data-panel="access" class="card" hidden>

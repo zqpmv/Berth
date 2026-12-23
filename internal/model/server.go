@@ -60,6 +60,10 @@ type ServerOptions struct {
 	PreferredRootCN    []string `json:"preferred_root_cn,omitempty"`
 	PreferredAnyCN     []string `json:"preferred_any_cn,omitempty"`
 	ECH                []string `json:"ech,omitempty"` // public names
+	// ECHDNS is the certificate source (a DNS-01 issuer) whose DNS provider
+	// and credentials publish the ECH configs as HTTPS records (tls app
+	// "dns"). Without it ECH works only for clients configured by hand.
+	ECHDNS string `json:"ech_dns,omitempty"`
 
 	// Per listener: the HTTPS server (:443) and the HTTP server (:80).
 	HTTPS ServerConf `json:"https,omitempty"`
@@ -395,6 +399,9 @@ func (o *ServerOptions) Validate() error {
 		if h != "" && ValidHost(h) != nil {
 			return fmt.Errorf("invalid host name %q", h)
 		}
+	}
+	if o.ECHDNS != "" && len(o.ECH) == 0 {
+		return fmt.Errorf("ECH publication needs an ECH public name")
 	}
 	for _, r := range o.TLSResolvers {
 		if strings.ContainsAny(r, " \t{}\"") || r == "" {

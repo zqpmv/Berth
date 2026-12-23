@@ -1,7 +1,9 @@
 package caddycfg
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"os"
 	"reflect"
 	"slices"
 	"sort"
@@ -9,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/testpki"
 )
 
 type jmap = map[string]any
@@ -326,5 +329,115 @@ func TestECHPublicNameUsesDefaultSource(t *testing.T) {
 	issuers, _ := pol["issuers"].([]any)
 	if len(issuers) != 1 || dig(issuers[0], "module") != "internal" {
 		t.Fatalf("ECH public name is not issued by the local CA: %v", pol["issuers"])
+	}
+}
+
+// ECH is published through the DNS provider of a DNS-01 certificate source:
+// the provider and its credentials go to the tls app, and the stored copy
+// of the config does not show the token.
+func TestECHPublication(t *testing.T) {
+	d := cases()["dns01_ech"]
+	out, err := Build(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dns, _ := dig(parseJSON(t, out), "apps", "tls", "dns").(jmap)
+	if dns["name"] != "cloudflare" || dns["api_token"] != "Zx9kQ2mN7pR4tV8wY1aB3cD5eF6gH0jK2lM4nP6q" {
+		t.Fatalf("tls.dns = %v", dns)
+	}
+	// No ECH DNS source: no global DNS provider.
+	plain := cases()["dns01_public"]
+	out, _ = Build(plain)
+	if dig(parseJSON(t, out), "apps", "tls", "dns") != nil {
+		t.Fatal("tls.dns without ECH publication")
+	}
+
+	for want, change := range map[string]func(*model.Desired){
+		"does not use DNS-01":   func(d *model.Desired) { d.Settings.Server.ECHDNS = "stepca" },
+		"is missing":            func(d *model.Desired) { d.Settings.Server.ECHDNS = "gone" },
+		"needs an ECH public":   func(d *model.Desired) { d.Settings.Server.ECH = nil },
+		"offline mode forbids":  func(d *model.Desired) { d.Settings.Offline = true; d.Sites = nil },
+		"stored secret is miss": func(d *model.Desired) { d.Secrets = nil; d.Sites = nil },
+	} {
+		d := cases()["dns01_ech"]
+		change(&d)
+		if _, err := Build(d); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v", want, err)
+		}
+	}
+	if cf := ServerCaddyfile(d.Settings.Server, 80, 443, ""); !strings.Contains(cf, "ech ech.example.com") || !strings.Contains(cf, "certificate source cf") {
+		t.Errorf("Caddyfile view:\n%s", cf)
+	}
+}
+
+// A site's handshake options become its own TLS connection policy, matched
+// by the site's names, in front of the catch-all policy.
+func TestSiteTLSPolicies(t *testing.T) {
+	d := cases()["site_tls"]
+	out, err := Build(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := dig(parseJSON(t, out), "apps", "http", "servers", ServerHTTPS).(jmap)
+	pols := srv["tls_connection_policies"].([]any)
+	if len(pols) != 3 || len(pols[2].(jmap)) != 0 {
+		t.Fatalf("want two site policies and the catch-all, got %v", pols)
+	}
+	// Policies follow the sites, which are ordered by name.
+	legacy, vault := pols[0].(jmap), pols[1].(jmap)
+	if got := sortedStrings(dig(vault, "match", "sni")); !slices.Equal(got, []string{"*.vault.home.lan", "vault.home.lan"}) {
+		t.Fatalf("vault sni = %v", got)
+	}
+	if vault["protocol_min"] != "tls1.3" || vault["protocol_max"] != nil || dig(vault, "client_authentication", "mode") != "require" ||
+		dig(vault, "client_authentication", "ca") != nil || vault["certificate_selection"] != nil {
+		t.Fatalf("vault policy = %v", vault)
+	}
+	// The uploaded certificate and the options share one policy.
+	if legacy["protocol_max"] != "tls1.2" || len(legacy["cipher_suites"].([]any)) != 2 || legacy["certificate_selection"] == nil {
+		t.Fatalf("legacy policy = %v", legacy)
+	}
+	// Only the site with an uploaded certificate is taken out of automation.
+	if got := sortedStrings(dig(srv, "automatic_https", "skip_certificates")); !slices.Equal(got, []string{"legacy.home.lan"}) {
+		t.Fatalf("skip_certificates = %v", got)
+	}
+
+	// Verified client certificates: the authorities travel inline as DER.
+	root := testpki.Root("Clients Root")
+	d = cases()["site_tls"]
+	d.Sites[0].Opts.TLS = model.SiteTLS{ClientAuth: "require_and_verify", ClientCAs: string(root.CertPEM)}
+	out, err = Build(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := dig(parseJSON(t, out), "apps", "http", "servers", ServerHTTPS, "tls_connection_policies").([]any)[1].(jmap)["client_authentication"].(jmap)
+	certs, _ := dig(ca, "ca", "trusted_ca_certs").([]any)
+	if ca["mode"] != "require_and_verify" || dig(ca, "ca", "provider") != "inline" || len(certs) != 1 ||
+		certs[0] != base64.StdEncoding.EncodeToString(root.Cert.Raw) {
+		t.Fatalf("client_authentication = %v", ca)
+	}
+	if bin := os.Getenv("CADDY_BIN"); bin != "" {
+		// Caddy accepts the inline authorities (a config without the
+		// imported CA of the golden case, whose files are not on disk).
+		one, err := Build(model.Desired{Settings: model.DefaultSettings(), Sites: []model.Site{d.Sites[0]}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		validate(t, bin, one)
+	}
+	if cf := SiteCaddyfile(d.Sites[0], d.Settings, d.PKI); !strings.Contains(cf, "mode require_and_verify") || !strings.Contains(cf, "# Clients Root") {
+		t.Errorf("Caddyfile view:\n%s", cf)
+	}
+
+	// Protecting a site with client certificates and letting SNI and Host
+	// differ do not go together.
+	d.Settings.Server.HTTPS.StrictSNIHost = "insecure_off"
+	if _, err := Build(d); err == nil || !strings.Contains(err.Error(), "strict_sni_host") {
+		t.Errorf("insecure_off with client certificates: %v", err)
+	}
+	// Plain HTTP has no handshake to configure.
+	d = cases()["site_tls"]
+	d.Sites[0].TLSMode = model.TLSNone
+	if _, err := Build(d); err == nil || !strings.Contains(err.Error(), "need HTTPS") {
+		t.Errorf("TLS options on an HTTP site: %v", err)
 	}
 }

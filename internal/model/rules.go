@@ -28,6 +28,7 @@ type SiteOptions struct {
 	// name instead of at config load (automation policy "on_demand").
 	// Caddy asks the panel first; it allows only names of enabled sites.
 	OnDemandTLS bool      `json:"on_demand_tls,omitempty"`
+	TLS         SiteTLS   `json:"tls,omitempty"`
 	Compiled    *Compiled `json:"compiled,omitempty"`
 }
 
@@ -331,6 +332,9 @@ func ValidUpstreamAddr(a string) error {
 // (Caddy's adapter and the fragment policy do that).
 func (o *SiteOptions) Validate() error {
 	if err := o.Log.Validate(); err != nil {
+		return err
+	}
+	if err := o.TLS.Validate(); err != nil {
 		return err
 	}
 	p := o.Proxy

@@ -4,6 +4,9 @@
 services:
   caddy:
     image: berth/caddy:it-dns # built by dns01.prepare.sh
+    # ECH publication finds the zone of a name through the system resolver
+    # (Caddy does not use tls "resolvers" for it), so that must reach BIND.
+    dns: [10.89.77.30]
 
   bind:
     image: internetsystemsconsortium/bind9:9.21

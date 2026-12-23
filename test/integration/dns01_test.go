@@ -3,10 +3,13 @@
 package integration
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"strings"
@@ -69,10 +72,65 @@ func TestDNS01(t *testing.T) {
 	})
 	fmt.Println("PASS  _acme-challenge record cleaned up in BIND")
 
+	// ECH publication: with a DNS-01 source chosen on the Server page,
+	// Caddy writes the ECH config into the HTTPS record of a site's name,
+	// where browsers look for it.
+	p.site("app.dns01.test", "whoami:80", obj{"tls_mode": "internal"})
+	p.mustForm("/server", url.Values{"ech": {"ech.dns01.test"}, "ech_dns": {"pebble-dns"}})
+	p.inSync()
+	eventually(t, 2*time.Minute, "HTTPS record with the ECH config in BIND", func() error {
+		answers, raw, err := queryHTTPS("app.dns01.test")
+		if err != nil {
+			return err
+		}
+		if answers == 0 {
+			return errors.New("no HTTPS record for app.dns01.test yet")
+		}
+		// The ECH config carries its public name in clear text.
+		if !bytes.Contains(raw, []byte("ech.dns01.test")) {
+			return fmt.Errorf("the HTTPS record has no ECH config for ech.dns01.test: %x", raw)
+		}
+		return nil
+	})
+	fmt.Println("PASS  ECH config published as an HTTPS record of app.dns01.test")
+
 	// The stored credentials never appear in the panel's pages or history.
 	for _, path := range []string{"/issuers/pebble-dns", "/history"} {
 		if _, html := p.get(path); strings.Contains(html, tsigKey) {
 			t.Errorf("the TSIG key is shown on %s", path)
 		}
 	}
+}
+
+// queryHTTPS asks BIND for the HTTPS (type 65) records of name and returns
+// the number of answers with the raw reply. The standard resolver cannot
+// query this record type.
+func queryHTTPS(name string) (int, []byte, error) {
+	q := []byte{0xbe, 0x27, 0x00, 0x00, 0, 1, 0, 0, 0, 0, 0, 0} // id, no recursion, one question
+	for _, label := range strings.Split(name, ".") {
+		q = append(q, byte(len(label)))
+		q = append(q, label...)
+	}
+	q = append(q, 0, 0, 65, 0, 1) // root, type HTTPS, class IN
+	c, err := net.DialTimeout("tcp", bindAddr, 5*time.Second)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := c.Write(append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...)); err != nil {
+		return 0, nil, err
+	}
+	var n uint16
+	if err := binary.Read(c, binary.BigEndian, &n); err != nil {
+		return 0, nil, err
+	}
+	reply := make([]byte, n)
+	if _, err := io.ReadFull(c, reply); err != nil {
+		return 0, nil, err
+	}
+	if len(reply) < 12 || reply[0] != 0xbe || reply[1] != 0x27 {
+		return 0, nil, fmt.Errorf("unexpected DNS reply: %x", reply)
+	}
+	return int(binary.BigEndian.Uint16(reply[6:8])), reply, nil
 }

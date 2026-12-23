@@ -118,7 +118,25 @@ func cases() map[string]model.Desired {
 	odD := withSites(pk(pki), onDemand, site("plain", "od.home.lan"))
 	odD.Settings = odSt
 
+	// ECH published through the DNS provider of the Cloudflare issuer.
+	echSt := base
+	echSt.Server.ECH = []string{"ech.example.com"}
+	echSt.Server.ECHDNS = "cf"
+	echD := withSites(pk(pki), dnsSite)
+	echD.Settings = echSt
+
+	// Per-site handshake options, next to a site with an uploaded
+	// certificate (one policy carries both) and an untouched site.
+	strict := site("vault", "vault.home.lan", "*.vault.home.lan")
+	strict.TLSMode = model.TLSInternal
+	strict.Opts.TLS = model.SiteTLS{ProtocolMin: "tls1.3", Curves: []string{"x25519", "secp256r1"}, ClientAuth: "require"}
+	legacyTLS := customSite
+	legacyTLS.Opts.TLS = model.SiteTLS{ProtocolMin: "tls1.2", ProtocolMax: "tls1.2",
+		Ciphers: []string{"TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384", "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"}}
+
 	return map[string]model.Desired{
+		"dns01_ech":          echD,
+		"site_tls":           withSites(pk(pki), strict, legacyTLS, internal),
 		"on_demand_automate": odD,
 		"pki_imported_ca":    withSites(pk(pki), corpSite, internal),
 		"local_acme":         withSites(pk(pki), stepSite),

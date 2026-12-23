@@ -110,11 +110,17 @@ func main() {
 			}
 			fmt.Println("ok")
 			return
+		case "reset-password":
+			if err := runReset(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, "reset-password:", err)
+				os.Exit(1)
+			}
+			return
 		case "version", "-v", "--version":
 			fmt.Println(version)
 			return
 		default:
-			fmt.Fprintln(os.Stderr, "usage: panel [healthcheck|version]   (no arguments: run the panel; it is configured by PANEL_* variables)")
+			fmt.Fprintln(os.Stderr, "usage: panel [healthcheck|version|reset-password <username>]   (no arguments: run the panel; it is configured by PANEL_* variables)")
 			os.Exit(2)
 		}
 	}
@@ -124,6 +130,25 @@ func main() {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+func runReset(args []string) error {
+	o, err := parseReset(args)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	d, err := dsn()
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, d)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	return resetPassword(ctx, st, o, os.Stdout)
 }
 
 func run(log *slog.Logger) error {

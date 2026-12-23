@@ -47,3 +47,16 @@ func TestHealthcheck(t *testing.T) {
 		t.Fatal("a stopped panel must be unhealthy")
 	}
 }
+
+func TestParseReset(t *testing.T) {
+	o, err := parseReset([]string{"--disable-2fa", "admin", "--enable"})
+	if err != nil || o.Username != "admin" || !o.Disable2FA || !o.Enable {
+		t.Fatalf("parse: %+v %v", o, err)
+	}
+	if _, err := parseReset([]string{"a", "b"}); err == nil {
+		t.Error("two usernames accepted")
+	}
+	if _, err := parseReset([]string{"--force"}); err == nil {
+		t.Error("unknown option accepted")
+	}
+}

@@ -592,6 +592,9 @@ func ServerCaddyfile(o model.ServerOptions, httpPort, httpsPort int, dir string)
 	}
 	if len(o.ECH) > 0 {
 		line(1, "ech %s", strings.Join(o.ECH, " "))
+		if o.ECHDNS != "" {
+			line(1, "# dns <provider> ...: the DNS provider and credentials of certificate source %s", o.ECHDNS)
+		}
 	}
 	writeServer := func(addr string, sc model.ServerConf) {
 		var body strings.Builder
