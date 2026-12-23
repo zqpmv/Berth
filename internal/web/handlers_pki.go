@@ -15,9 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/secret"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/secret"
 )
 
 // RootInfo describes a CA root certificate as served by Caddy.

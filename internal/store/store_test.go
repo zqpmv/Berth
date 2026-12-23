@@ -13,8 +13,8 @@ import (
 
 	_ "github.com/go-sql-driver/mysql"
 
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 // openTest creates a throw-away database. PANEL_TEST_DSN must point at a

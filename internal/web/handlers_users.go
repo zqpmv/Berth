@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/auth"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/auth"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 var roles = []string{auth.RoleViewer, auth.RoleEditor, auth.RoleAdmin}

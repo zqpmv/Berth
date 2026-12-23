@@ -1,4 +1,4 @@
-module github.com/caddy-panel/caddy-panel
+module github.com/zqpmv/Berth
 
 go 1.27.5
 

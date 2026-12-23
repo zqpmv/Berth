@@ -23,7 +23,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 
-	"github.com/caddy-panel/caddy-panel/internal/auth"
+	"github.com/zqpmv/Berth/internal/auth"
 )
 
 const adminPW = "correct horse battery staple"

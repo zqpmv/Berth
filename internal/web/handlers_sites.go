@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 type siteRow struct {

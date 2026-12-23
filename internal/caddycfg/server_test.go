@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 type jmap = map[string]any

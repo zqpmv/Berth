@@ -11,8 +11,15 @@
 ## Быстрый старт
 
 ```sh
+git clone https://github.com/zqpmv/Berth.git && cd Berth
 ./scripts/init-secrets.sh        # пароли MariaDB и ключ шифрования панели в ./secrets (Docker secrets)
-docker compose up -d --build
+docker compose up -d             # готовые образы из GHCR, linux/amd64 и linux/arm64
+```
+
+Сборка из исходников нужна для своих изменений и для DNS-01: в готовом образе Caddy нет модулей DNS-провайдеров. Укажите нужные в `DNS_MODULES` в `docker-compose.build.yml` и запустите:
+
+```sh
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
 1. Откройте `http://127.0.0.1:8080` на хосте. Мастер первого запуска создаст администратора, базовый домен (например, `home.lan`) и режим сертификатов.
@@ -84,7 +91,7 @@ cd internal/web && unshare -rnm sh -c 'mount --bind /tmp/hosts.test /etc/hosts &
 
 Berth (formerly Caddy Panel) is a Go + HTMX web UI for Caddy v2. It discovers Docker containers, publishes them in two clicks, issues certificates from Caddy's internal CA (works fully offline) or Let's Encrypt, and versions every config with diff and rollback.
 
-Quick start: `./scripts/init-secrets.sh && docker compose up -d --build`, then open `http://127.0.0.1:8080`.
+Quick start: `./scripts/init-secrets.sh && docker compose up -d` (released images from GHCR; add `-f docker-compose.build.yml --build` to build from source), then open `http://127.0.0.1:8080`.
 
 The database is the source of truth. The generator is a pure function golden-tested against `caddy validate`. The admin API is reachable only over a 0660 unix socket. The Docker socket is accessed through a read-only proxy.
 

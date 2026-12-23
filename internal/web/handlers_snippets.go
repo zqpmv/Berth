@@ -9,8 +9,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 func prettyJSON(raw []byte) string {

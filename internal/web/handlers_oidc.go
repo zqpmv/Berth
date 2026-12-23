@@ -22,9 +22,9 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/caddy-panel/caddy-panel/internal/auth"
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/auth"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 const (

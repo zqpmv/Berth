@@ -12,9 +12,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // Site tabs beyond the main form: proxy tuning, rules, access & headers,

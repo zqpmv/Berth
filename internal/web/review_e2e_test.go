@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/store"
-	"github.com/caddy-panel/caddy-panel/internal/testpki"
+	"github.com/zqpmv/Berth/internal/store"
+	"github.com/zqpmv/Berth/internal/testpki"
 )
 
 // TestReviewFindings covers the fixes from the code review of the whole

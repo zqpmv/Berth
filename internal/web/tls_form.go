@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // tlsForm feeds the shared "tls-fields" template: a mode select plus the

@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // A site's rules, directives, snippets and raw Caddyfile are rendered as one

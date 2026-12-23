@@ -23,8 +23,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 // MaxSize bounds an uploaded backup.

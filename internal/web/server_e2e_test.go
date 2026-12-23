@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/discovery"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/discovery"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // TestServerFlow drives stage 5 against a real Caddy: a site access log with

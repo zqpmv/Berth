@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/caddy-panel/caddy-panel/internal/discovery"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/discovery"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 func TestWanted(t *testing.T) {

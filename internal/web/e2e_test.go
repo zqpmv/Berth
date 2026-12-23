@@ -27,15 +27,15 @@ import (
 
 	_ "github.com/go-sql-driver/mysql"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/autopub"
-	"github.com/caddy-panel/caddy-panel/internal/backup"
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/discovery"
-	"github.com/caddy-panel/caddy-panel/internal/secret"
-	"github.com/caddy-panel/caddy-panel/internal/store"
-	"github.com/caddy-panel/caddy-panel/internal/web"
-	webassets "github.com/caddy-panel/caddy-panel/web"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/autopub"
+	"github.com/zqpmv/Berth/internal/backup"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/discovery"
+	"github.com/zqpmv/Berth/internal/secret"
+	"github.com/zqpmv/Berth/internal/store"
+	"github.com/zqpmv/Berth/internal/web"
+	webassets "github.com/zqpmv/Berth/web"
 )
 
 // fakeDocker is a static Provider.

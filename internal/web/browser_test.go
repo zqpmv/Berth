@@ -22,7 +22,7 @@ import (
 
 	"github.com/mxschmitt/playwright-go"
 
-	"github.com/caddy-panel/caddy-panel/internal/discovery"
+	"github.com/zqpmv/Berth/internal/discovery"
 )
 
 func demoContainers(bport int) []discovery.Container {

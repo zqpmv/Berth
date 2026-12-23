@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/auth"
+	"github.com/zqpmv/Berth/internal/auth"
 )
 
 const (

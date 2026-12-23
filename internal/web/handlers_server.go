@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/importer"
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/obs"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/importer"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/obs"
 )
 
 // ---------- Server page (global options) ----------

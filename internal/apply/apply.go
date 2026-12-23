@@ -18,11 +18,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/model"
-	"github.com/caddy-panel/caddy-panel/internal/secret"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/model"
+	"github.com/zqpmv/Berth/internal/secret"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 // Actor is who triggered a change (nil UserID = the panel itself).

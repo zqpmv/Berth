@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/testpki"
+	"github.com/zqpmv/Berth/internal/testpki"
 )
 
 // multipart posts fields and files (name → content) with the CSRF header.

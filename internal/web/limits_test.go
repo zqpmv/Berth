@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/caddy-panel/caddy-panel/internal/auth"
-	"github.com/caddy-panel/caddy-panel/internal/backup"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/auth"
+	"github.com/zqpmv/Berth/internal/backup"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 func TestMaxBody(t *testing.T) {

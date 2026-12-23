@@ -19,14 +19,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/apply"
-	"github.com/caddy-panel/caddy-panel/internal/auth"
-	"github.com/caddy-panel/caddy-panel/internal/autopub"
-	"github.com/caddy-panel/caddy-panel/internal/backup"
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/discovery"
-	"github.com/caddy-panel/caddy-panel/internal/obs"
-	"github.com/caddy-panel/caddy-panel/internal/store"
+	"github.com/zqpmv/Berth/internal/apply"
+	"github.com/zqpmv/Berth/internal/auth"
+	"github.com/zqpmv/Berth/internal/autopub"
+	"github.com/zqpmv/Berth/internal/backup"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/discovery"
+	"github.com/zqpmv/Berth/internal/obs"
+	"github.com/zqpmv/Berth/internal/store"
 )
 
 // Config for the web server.

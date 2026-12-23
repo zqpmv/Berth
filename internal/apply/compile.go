@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // CompileError is a fragment that Caddy's Caddyfile adapter or the panel's

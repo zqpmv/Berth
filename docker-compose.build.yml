@@ -1,0 +1,15 @@
+# Build the images from this checkout instead of pulling the released ones:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# Needed for your own changes and for DNS-01: the released Caddy image has no
+# DNS provider modules, so list the ones you need in DNS_MODULES.
+services:
+  caddy:
+    build:
+      context: ./deploy/caddy
+      args:
+        # Space-separated xcaddy modules, e.g. "github.com/caddy-dns/cloudflare".
+        DNS_MODULES: ""
+    image: berth/caddy:local
+  panel:
+    build: .
+    image: berth/panel:local

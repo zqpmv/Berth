@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
 
-docker compose -f "$root/docker-compose.yml" build caddy panel
+docker compose -f "$root/docker-compose.yml" -f "$root/docker-compose.build.yml" build caddy panel
 docker compose pull --quiet mariadb docker-socket-proxy step-ca whoami check 2>/dev/null || true
 
 mkdir -p .secrets

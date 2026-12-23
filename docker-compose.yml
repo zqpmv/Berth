@@ -2,6 +2,11 @@
 #   ./scripts/init-secrets.sh && docker compose up -d
 # Then open http://127.0.0.1:8080 on the host (fallback, localhost only)
 # or https://panel.<base domain> from the LAN after the first-run wizard.
+#
+# Runs the released images from GHCR. To build from source instead (your own
+# changes, or Caddy with DNS provider modules for DNS-01), add
+# docker-compose.build.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 # The project name stays "caddy-panel" so that volumes of installs made
 # before the rename to Berth keep their names.
@@ -9,12 +14,7 @@ name: caddy-panel
 
 services:
   caddy:
-    build:
-      context: ./deploy/caddy
-      args:
-        # Space-separated xcaddy modules, e.g. "github.com/caddy-dns/cloudflare".
-        DNS_MODULES: ""
-    image: berth/caddy:local
+    image: ghcr.io/zqpmv/berth-caddy:1.0.0
     restart: unless-stopped
     ports:
       - "80:80"
@@ -38,8 +38,7 @@ services:
     networks: [caddy]
 
   panel:
-    build: .
-    image: berth/panel:local
+    image: ghcr.io/zqpmv/berth-panel:1.0.0
     restart: unless-stopped
     depends_on:
       mariadb:

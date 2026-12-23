@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/caddy-panel/caddy-panel/internal/caddyapi"
-	"github.com/caddy-panel/caddy-panel/internal/caddycfg"
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/caddyapi"
+	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // startCaddy runs a real Caddy (CADDY_BIN) with its admin API on a temp socket.

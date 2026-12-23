@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/caddy-panel/caddy-panel/internal/model"
+	"github.com/zqpmv/Berth/internal/model"
 )
 
 // SiteCaddyfile renders a site as an equivalent Caddyfile block. It is for

@@ -57,8 +57,9 @@
         {{if .ProvidersKnw}}
           {{if .Providers}}
           <label>{{$.T "is.provider"}}<select name="dns_provider">{{range .Providers}}<option value="{{.}}" {{if eq . $.Data.I.DNSProvider}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-          {{else}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "is.no_providers"}}<pre class="code">DNS_MODULES: "github.com/caddy-dns/cloudflare"
-docker compose build caddy && docker compose up -d caddy</pre></div></div>{{end}}
+          {{else}}<div class="alert alert-warn">{{template "icon" "warn"}}<div>{{$.T "is.no_providers"}}<pre class="code"># docker-compose.build.yml
+DNS_MODULES: "github.com/caddy-dns/cloudflare"
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build caddy</pre></div></div>{{end}}
         {{else}}
           <label>{{$.T "is.provider"}}<input name="dns_provider" value="{{.I.DNSProvider}}" placeholder="cloudflare" spellcheck="false"><small class="hint">{{$.T "is.providers_unknown"}}</small></label>
         {{end}}

@@ -1,7 +1,7 @@
 CADDY_BIN ?= $(shell command -v caddy)
 PANEL_TEST_DSN ?=
 
-.PHONY: build test golden up down secrets
+.PHONY: build test golden up up-build down secrets
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o panel ./cmd/panel
@@ -15,8 +15,11 @@ golden: ## regenerate golden Caddy JSON files after an intended generator change
 secrets:
 	./scripts/init-secrets.sh
 
-up: secrets
-	docker compose up -d --build
+up: secrets ## released images from GHCR
+	docker compose up -d
+
+up-build: secrets ## images built from this checkout
+	docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 down:
 	docker compose down
