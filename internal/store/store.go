@@ -939,7 +939,7 @@ func (s *Store) PruneVersions(ctx context.Context, keep int, olderThan time.Time
 	args = append(args, current)
 
 	// What the doomed versions refer to, before they are gone.
-	rows, err := s.db.QueryContext(ctx, "SELECT model FROM config_versions WHERE "+where, args...)
+	rows, err := s.db.QueryContext(ctx, "SELECT model FROM config_versions WHERE "+where, args...) //nolint:gosec // G202: where is built from the two fixed conditions above, values go through args
 	if err != nil {
 		return 0, 0, err
 	}
@@ -958,7 +958,7 @@ func (s *Store) PruneVersions(ctx context.Context, keep int, olderThan time.Time
 	if err := rows.Err(); err != nil {
 		return 0, 0, err
 	}
-	res, err := s.db.ExecContext(ctx, "DELETE FROM config_versions WHERE "+where, args...)
+	res, err := s.db.ExecContext(ctx, "DELETE FROM config_versions WHERE "+where, args...) //nolint:gosec // G202: same fixed conditions as above
 	if err != nil {
 		return 0, 0, err
 	}
