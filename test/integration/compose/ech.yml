@@ -1,0 +1,8 @@
+# Encrypted ClientHello: nothing but Caddy is needed. The checker takes the
+# ECH config from Caddy's storage (in production clients get it from DNS)
+# and connects with Go's own ECH client.
+services:
+  caddy:
+    networks:
+      it:
+        aliases: [secret.it.lan, ech.it.lan]

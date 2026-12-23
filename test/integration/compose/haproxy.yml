@@ -1,0 +1,12 @@
+# HAProxy in TCP mode in front of Caddy, speaking PROXY protocol v2.
+services:
+  haproxy:
+    image: haproxy:3.5.1-alpine
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on: [caddy]
+    networks:
+      it:
+        ipv4_address: 10.89.77.20
+        # Clients reach the site through HAProxy, not Caddy.
+        aliases: [app.it.lan]

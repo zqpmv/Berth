@@ -2,3 +2,6 @@
 /panel
 *.test
 node_modules/
+
+# integration scenarios: secrets, checker binary, generated files
+test/integration/.work/

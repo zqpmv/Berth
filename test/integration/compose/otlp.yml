@@ -1,0 +1,19 @@
+# A real OpenTelemetry Collector receives Caddy's metrics over OTLP/HTTP and
+# re-exposes them in Prometheus format, where the checker reads them.
+services:
+  caddy:
+    environment:
+      # Caddy's OTLP exporter is configured only by the standard OTEL_* variables.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel:4318
+      OTEL_METRICS_EXPORTER: otlp
+      OTEL_METRIC_EXPORT_INTERVAL: "2000" # ms
+    networks:
+      it:
+        aliases: [app.it.lan]
+
+  otel:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otlp-collector.yaml:/etc/otelcol/config.yaml:ro
+    networks: [it]

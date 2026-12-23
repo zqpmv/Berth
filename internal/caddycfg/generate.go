@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/zqpmv/Berth/internal/model"
@@ -345,8 +346,11 @@ func Build(d model.Desired) ([]byte, error) {
 		apps["http"] = httpApp
 	}
 	// Extra names managed by the TLS app use the default certificate source.
+	// ECH public names belong here too: Caddy obtains a certificate for each
+	// of them by itself, and without a policy it would ask the public ACME
+	// CAs, even in offline mode.
 	var extra []string
-	for _, n := range st.AutomateNames {
+	for _, n := range slices.Concat(st.AutomateNames, st.Server.ECH) {
 		if err := model.ValidHost(n); err != nil {
 			return nil, fmt.Errorf("automated certificate name %q: %w", n, err)
 		}

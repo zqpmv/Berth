@@ -3,6 +3,7 @@ package caddycfg
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -296,5 +297,34 @@ func TestLogNeedsDir(t *testing.T) {
 	a.Opts.Log.Enabled = true
 	if _, err := Build(model.Desired{Settings: model.DefaultSettings(), Sites: []model.Site{a}}); err == nil {
 		t.Fatal("site log without a log directory accepted")
+	}
+}
+
+// Caddy obtains a certificate for every ECH public name on its own. The name
+// needs an automation policy of ours, otherwise Caddy falls back to the
+// public ACME CAs — which offline mode promises never to contact.
+func TestECHPublicNameUsesDefaultSource(t *testing.T) {
+	st := model.DefaultSettings()
+	st.Offline = true
+	st.Server.ECH = []string{"ech.home.lan"}
+	s := site("app", "app.home.lan")
+	s.TLSMode = model.TLSInternal
+	out, err := Build(model.Desired{Settings: st, Sites: []model.Site{s}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pol jmap
+	pols, _ := dig(parseJSON(t, out), "apps", "tls", "automation", "policies").([]any)
+	for _, p := range pols {
+		if slices.Contains(sortedStrings(p.(jmap)["subjects"]), "ech.home.lan") {
+			pol = p.(jmap)
+		}
+	}
+	if pol == nil {
+		t.Fatalf("no automation policy covers the ECH public name:\n%s", out)
+	}
+	issuers, _ := pol["issuers"].([]any)
+	if len(issuers) != 1 || dig(issuers[0], "module") != "internal" {
+		t.Fatalf("ECH public name is not issued by the local CA: %v", pol["issuers"])
 	}
 }

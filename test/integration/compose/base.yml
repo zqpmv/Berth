@@ -1,0 +1,115 @@
+# Common part of every integration scenario: Caddy, the panel and MariaDB
+# built from this checkout, on a network with no route to the internet.
+# A scenario adds its own services in compose/<scenario>.yml; run.sh starts
+# both files together and runs the checker (a Go test binary) inside.
+services:
+  caddy:
+    image: ${IT_CADDY_IMAGE:-berth/caddy:local}
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    user: "65532:65532"
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_run:/run/caddy
+      - caddy_files:/var/lib/caddy-panel/files:ro
+      - caddy_logs:/var/log/caddy
+    networks:
+      it:
+        ipv4_address: 10.89.77.10
+
+  panel:
+    image: berth/panel:local
+    depends_on:
+      mariadb: {condition: service_healthy}
+      caddy: {condition: service_started}
+    environment:
+      PANEL_DB_ADDR: mariadb:3306
+      PANEL_DB_USER: panel
+      PANEL_DB_NAME: panel
+      PANEL_DB_PASSWORD_FILE: /run/secrets/db_password
+      PANEL_SECRET_KEY_FILE: /run/secrets/panel_key
+      PANEL_FILES_DIR: /var/lib/caddy-panel/files
+      CADDY_STORAGE_DIR: /caddy-data/caddy
+      CADDY_LOG_DIR: /var/log/caddy
+      CADDY_ADMIN: unix//run/caddy/admin.sock
+      CADDY_TLS_ADDR: caddy:443
+      PANEL_UPSTREAM: panel:8080
+      PANEL_ASK_URL: http://panel:8080/tls/ask
+      # Test only: the checker talks to the panel over plain http://panel:8080.
+      PANEL_INSECURE_COOKIES: "true"
+    secrets: [db_password, panel_key]
+    read_only: true
+    user: "65532:65532"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    tmpfs: [/tmp]
+    volumes:
+      - caddy_run:/run/caddy
+      - caddy_files:/var/lib/caddy-panel/files
+      - caddy_data:/caddy-data:ro
+      - caddy_logs:/var/log/caddy:ro
+      - panel_backups:/var/lib/caddy-panel/backups
+    networks:
+      it:
+        ipv4_address: 10.89.77.11
+
+  mariadb:
+    image: mariadb:12.3
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_DATABASE: panel
+      MARIADB_USER: panel
+      MARIADB_PASSWORD_FILE: /run/secrets/db_password
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    secrets: [db_password]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    networks: [it]
+
+  whoami:
+    image: traefik/whoami:v1.12.0
+    networks: [it]
+
+  # The checker: test/integration compiled with -tags integration.
+  check:
+    image: gcr.io/distroless/static-debian13:nonroot
+    profiles: [check]
+    entrypoint: ["/it.test"]
+    command: ["-test.v", "-test.run", "^${IT_TEST:-TestNothing}$"]
+    environment:
+      PANEL_URL: http://panel:8080
+    volumes:
+      - ../.work/it.test:/it.test:ro
+      - caddy_data:/caddy-data:ro
+    networks:
+      it:
+        ipv4_address: 10.89.77.200
+
+networks:
+  it:
+    internal: true # no route outside the host
+    ipam:
+      config:
+        - subnet: 10.89.77.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_run:
+  caddy_files:
+  caddy_logs:
+  panel_backups:
+
+secrets:
+  db_password:
+    file: ../.work/secrets/db_password
+  panel_key:
+    file: ../.work/secrets/panel_key
