@@ -84,6 +84,7 @@
               <option value="">{{$.T "stls.mode_off"}}</option>
               {{range .ClientAuthModes}}<option value="{{.}}" {{if eq . $.Data.Site.Opts.TLS.ClientAuth}}selected{{end}}>{{.}} — {{$.T (printf "stls.mode_%s" .)}}</option>{{end}}
             </select></label>
+            <label class="check"><input type="checkbox" name="panel_clients" {{if .Site.Opts.TLS.PanelClients}}checked{{end}}><span>{{$.T "stls.panel"}}<small class="hint">{{$.T "stls.panel_hint"}} <a href="/certs/clients">{{$.T "nav.clients"}} →</a></small></span></label>
             <label>{{$.T "stls.cas"}}<textarea name="client_cas" rows="6" class="mono small" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{{.Site.Opts.TLS.ClientCAs}}</textarea><small class="hint">{{$.T "stls.cas_hint"}}</small></label>
           </fieldset>
         </details>

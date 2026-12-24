@@ -157,8 +157,9 @@ func (s *Server) parseSite(r *http.Request, base model.Site) (model.Site, siteFo
 		site.Opts.TLS = model.SiteTLS{
 			ProtocolMin: r.FormValue("tls_min"), ProtocolMax: r.FormValue("tls_max"),
 			Ciphers: r.Form["tls_ciphers"], Curves: r.Form["tls_curves"],
-			ClientAuth: r.FormValue("client_auth"),
-			ClientCAs:  strings.TrimSpace(strings.ReplaceAll(r.FormValue("client_cas"), "\r\n", "\n")),
+			ClientAuth:   r.FormValue("client_auth"),
+			ClientCAs:    strings.TrimSpace(strings.ReplaceAll(r.FormValue("client_cas"), "\r\n", "\n")),
+			PanelClients: r.FormValue("panel_clients") == "on",
 		}
 	}
 	bds, _ := s.st.BaseDomains(ctx)

@@ -441,3 +441,50 @@ func TestSiteTLSPolicies(t *testing.T) {
 		t.Errorf("TLS options on an HTTP site: %v", err)
 	}
 }
+
+// A site that accepts the certificates issued by the panel trusts the
+// panel's client authority and, through the leaf verifier, only the
+// certificates in the list: that list is how a revocation takes effect.
+func TestPanelClientPolicy(t *testing.T) {
+	root := testpki.Root("Berth client CA")
+	alice, bob := root.Client("alice"), root.Client("bob")
+	site := cases()["site_tls"].Sites[0]
+	site.Opts.TLS = model.SiteTLS{ClientAuth: "require_and_verify", PanelClients: true}
+	d := model.Desired{Settings: model.DefaultSettings(), Sites: []model.Site{site}}
+
+	if _, err := Build(d); err == nil || !strings.Contains(err.Error(), "none has been issued yet") {
+		t.Fatalf("without a client authority: %v", err)
+	}
+	policy := func(leaves []string) jmap {
+		t.Helper()
+		d.Clients = model.ClientTrust{CACert: string(root.CertPEM), Leaves: leaves}
+		out, err := Build(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bin := os.Getenv("CADDY_BIN"); bin != "" {
+			validate(t, bin, out)
+		}
+		return dig(parseJSON(t, out), "apps", "http", "servers", ServerHTTPS, "tls_connection_policies").([]any)[0].(jmap)["client_authentication"].(jmap)
+	}
+	ca := policy([]string{string(alice.CertPEM), string(bob.CertPEM)})
+	certs, _ := dig(ca, "ca", "trusted_ca_certs").([]any)
+	if ca["mode"] != "require_and_verify" || len(certs) != 1 || certs[0] != base64.StdEncoding.EncodeToString(root.Cert.Raw) {
+		t.Fatalf("client_authentication = %v", ca)
+	}
+	ver := ca["verifiers"].([]any)[0].(jmap)
+	loader := ver["leaf_certs_loaders"].([]any)[0].(jmap)
+	if ver["verifier"] != "leaf" || loader["loader"] != "pem" || len(loader["certificates"].([]any)) != 2 {
+		t.Fatalf("verifiers = %v", ca["verifiers"])
+	}
+	// Every certificate revoked: the list is empty, not absent. Without the
+	// verifier the authority alone would let the revoked certificates in.
+	ca = policy(nil)
+	loader = ca["verifiers"].([]any)[0].(jmap)["leaf_certs_loaders"].([]any)[0].(jmap)
+	if list, ok := loader["certificates"].([]any); !ok || len(list) != 0 {
+		t.Fatalf("empty list = %v", loader["certificates"])
+	}
+	if cf := SiteCaddyfile(site, d.Settings, d.PKI); !strings.Contains(cf, "verifier leaf") || !strings.Contains(cf, "# Berth client CA") {
+		t.Errorf("Caddyfile view:\n%s", cf)
+	}
+}

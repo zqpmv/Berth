@@ -1108,3 +1108,96 @@ func (s *Store) Backup(ctx context.Context) (model.BackupConfig, error) {
 func (s *Store) SaveBackup(ctx context.Context, c model.BackupConfig) error {
 	return s.PutJSON(ctx, "backup", c)
 }
+
+// ---------- client certificates (not part of config versions) ----------
+
+// ClientCert is a client certificate the panel issued.
+type ClientCert struct {
+	ID        int64
+	Name      string
+	Serial    string
+	CertPEM   string
+	NotBefore time.Time
+	NotAfter  time.Time
+	CreatedBy string
+	CreatedAt time.Time
+	RevokedAt *time.Time
+}
+
+// Active reports whether the certificate is neither revoked nor expired.
+func (c ClientCert) Active(now time.Time) bool { return c.RevokedAt == nil && now.Before(c.NotAfter) }
+
+// ClientCA is the authority that signs client certificates: its certificate
+// and its private key sealed with the panel key.
+type ClientCA struct {
+	CertPEM   string `json:"cert_pem"`
+	KeySealed []byte `json:"key_sealed"`
+}
+
+// ClientCA returns the client authority; CertPEM is empty before the first
+// certificate is issued.
+func (s *Store) ClientCA(ctx context.Context) (ClientCA, error) {
+	var c ClientCA
+	return c, s.GetJSON(ctx, "client_ca", &c)
+}
+
+// SaveClientCA stores the client authority.
+func (s *Store) SaveClientCA(ctx context.Context, c ClientCA) error {
+	return s.PutJSON(ctx, "client_ca", c)
+}
+
+// AddClientCert records an issued certificate.
+func (s *Store) AddClientCert(ctx context.Context, c *ClientCert) error {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO client_certs (name, serial, cert_pem, not_before, not_after, created_by)
+		VALUES (?, ?, ?, ?, ?, ?)`, c.Name, c.Serial, c.CertPEM, c.NotBefore.UTC(), c.NotAfter.UTC(), c.CreatedBy)
+	if err != nil {
+		return err
+	}
+	c.ID, err = res.LastInsertId()
+	return err
+}
+
+// ClientCerts lists the issued certificates, newest first.
+func (s *Store) ClientCerts(ctx context.Context) ([]ClientCert, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, serial, cert_pem, not_before, not_after, created_by, created_at, revoked_at
+		FROM client_certs ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ClientCert
+	for rows.Next() {
+		var c ClientCert
+		var rev sql.NullTime
+		if err := rows.Scan(&c.ID, &c.Name, &c.Serial, &c.CertPEM, &c.NotBefore, &c.NotAfter, &c.CreatedBy, &c.CreatedAt, &rev); err != nil {
+			return nil, err
+		}
+		if rev.Valid {
+			c.RevokedAt = &rev.Time
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// RevokeClientCert marks a certificate revoked; it reports whether a
+// certificate that was still valid changed.
+func (s *Store) RevokeClientCert(ctx context.Context, id int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE client_certs SET revoked_at = CURRENT_TIMESTAMP(3) WHERE id = ? AND revoked_at IS NULL", id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// DeleteClientCert removes a certificate that no longer works (revoked or
+// expired) from the list.
+func (s *Store) DeleteClientCert(ctx context.Context, id int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, "DELETE FROM client_certs WHERE id = ? AND (revoked_at IS NOT NULL OR not_after < CURRENT_TIMESTAMP(3))", id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}

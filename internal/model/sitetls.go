@@ -19,6 +19,16 @@ type SiteTLS struct {
 	// of the authorities whose client certificates are accepted.
 	ClientAuth string `json:"client_auth,omitempty"`
 	ClientCAs  string `json:"client_cas,omitempty"`
+	// PanelClients accepts the client certificates the panel issued (and has
+	// not revoked) instead of the certificates of ClientCAs.
+	PanelClients bool `json:"panel_clients,omitempty"`
+}
+
+// ClientTrust is what a site with PanelClients trusts: the panel's client
+// authority (PEM) and the certificates it issued that are still accepted.
+type ClientTrust struct {
+	CACert string
+	Leaves []string
 }
 
 // The values Caddy documents for the tls directive.
@@ -47,7 +57,7 @@ const maxClientCAs = 20
 // Any reports whether anything differs from Caddy's defaults.
 func (t SiteTLS) Any() bool {
 	return t.ProtocolMin != "" || t.ProtocolMax != "" || len(t.Ciphers) > 0 || len(t.Curves) > 0 ||
-		t.ClientAuth != "" || strings.TrimSpace(t.ClientCAs) != ""
+		t.ClientAuth != "" || strings.TrimSpace(t.ClientCAs) != "" || t.PanelClients
 }
 
 // Verifies reports whether client certificates are checked against ClientCAs.
@@ -115,6 +125,11 @@ func (t SiteTLS) Validate() error {
 		return err
 	}
 	switch {
+	case t.PanelClients && !t.Verifies():
+		return fmt.Errorf("certificates issued by the panel are accepted only in the modes require_and_verify and verify_if_given")
+	case t.PanelClients && len(cas) > 0:
+		return fmt.Errorf("choose one: certificates issued by the panel or your own client CAs")
+	case t.PanelClients:
 	case t.Verifies() && len(cas) == 0:
 		return fmt.Errorf("client_auth %s needs the CA certificates that sign the client certificates", t.ClientAuth)
 	case !t.Verifies() && len(cas) > 0:

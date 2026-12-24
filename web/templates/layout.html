@@ -33,6 +33,7 @@
       {{template "navlink" dict "P" . "Href" "/pki" "Key" "pki" "Icon" "shield" "Label" (.T "nav.ca")}}
       {{template "navlink" dict "P" . "Href" "/issuers" "Key" "issuers" "Icon" "link" "Label" (.T "nav.issuers")}}
       {{template "navlink" dict "P" . "Href" "/certs" "Key" "certs" "Icon" "lock" "Label" (.T "nav.certs_inv")}}
+      {{if .Can "admin"}}{{template "navlink" dict "P" . "Href" "/certs/clients" "Key" "clients" "Icon" "key" "Label" (.T "nav.clients")}}{{end}}
       <div class="nav-group">{{.T "nav.system"}}</div>
       {{if .Can "admin"}}{{template "navlink" dict "P" . "Href" "/server" "Key" "server" "Icon" "server" "Label" (.T "nav.server")}}{{end}}
       {{template "navlink" dict "P" . "Href" "/logs" "Key" "logs" "Icon" "file" "Label" (.T "nav.logs")}}

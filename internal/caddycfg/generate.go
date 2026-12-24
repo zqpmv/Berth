@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"slices"
 	"sort"
@@ -327,7 +328,7 @@ func Build(d model.Desired) ([]byte, error) {
 			var pols []any
 			var skip []string
 			for _, s := range c.tlsSites {
-				pol, err := sitePolicy(s)
+				pol, err := sitePolicy(s, c.d.Clients)
 				if err != nil {
 					return nil, err
 				}
@@ -524,7 +525,7 @@ func (c *builder) secret(id, what string) (string, error) {
 
 // sitePolicy is the TLS connection policy of one site: it applies to the
 // handshakes whose SNI is one of the site's host names.
-func sitePolicy(s model.Site) (obj, error) {
+func sitePolicy(s model.Site, trust model.ClientTrust) (obj, error) {
 	pol := obj{"match": obj{"sni": uniqSorted(s.Hosts)}}
 	if s.CertID != "" {
 		pol["certificate_selection"] = obj{"any_tag": []string{CertTag(s.CertID)}}
@@ -554,6 +555,21 @@ func sitePolicy(s model.Site) (obj, error) {
 				der[i] = base64.StdEncoding.EncodeToString(c.Raw)
 			}
 			ca["ca"] = obj{"provider": "inline", "trusted_ca_certs": der}
+		}
+		if t.PanelClients {
+			// The panel's own client CA, narrowed to the certificates that
+			// are issued and not revoked: Caddy has no revocation lists, so
+			// the leaf verifier is what makes a revocation take effect.
+			blk, _ := pem.Decode([]byte(trust.CACert))
+			if blk == nil {
+				return nil, fmt.Errorf("site %s: it accepts client certificates issued by the panel, and none has been issued yet (Certificates → Client certificates)", s.Name)
+			}
+			leaves := trust.Leaves
+			if leaves == nil {
+				leaves = []string{}
+			}
+			ca["ca"] = obj{"provider": "inline", "trusted_ca_certs": []string{base64.StdEncoding.EncodeToString(blk.Bytes)}}
+			ca["verifiers"] = []obj{{"verifier": "leaf", "leaf_certs_loaders": []obj{{"loader": "pem", "certificates": leaves}}}}
 		}
 		pol["client_authentication"] = ca
 	}

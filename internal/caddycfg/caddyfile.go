@@ -150,6 +150,10 @@ func siteTLSCaddyfile(t model.SiteTLS) string {
 			}
 			b.WriteString("\t\t\t}\n")
 		}
+		if t.PanelClients {
+			b.WriteString("\t\t\ttrust_pool inline {\n\t\t\t\t# Berth client CA\n\t\t\t\ttrust_der <base64 DER>\n\t\t\t}\n")
+			b.WriteString("\t\t\t# the certificates issued by the panel and not revoked\n\t\t\tverifier leaf {\n\t\t\t\tfile <issued certificates>\n\t\t\t}\n")
+		}
 		b.WriteString("\t\t}\n")
 	}
 	b.WriteString("\t}\n")

@@ -202,6 +202,18 @@ func TestBrowserFlow(t *testing.T) {
 	shot("22-certs")
 
 	// 4c. Stage 4: load balancing, rules, access, fragment, snippets.
+	// Client certificates: the one-time page offers the .p12 as a download.
+	_, err = page.Goto(e.panel.URL + "/certs/clients")
+	must(err)
+	must(page.Fill("form[action='/certs/clients'] input[name=name]", "Ноутбук Анны"))
+	must(page.Click("form[action='/certs/clients'] button"))
+	waitFor("#p12-password")
+	dl, err := page.ExpectDownload(func() error { return page.Click("#p12-download") })
+	must(err)
+	if dl.SuggestedFilename() != "client.p12" {
+		t.Fatalf("download name %q", dl.SuggestedFilename())
+	}
+	shot("26-client-cert-issued")
 	_, err = page.Goto(e.panel.URL + "/sites")
 	must(err)
 	must(page.Click("a.cell-title:has-text('localhost')"))

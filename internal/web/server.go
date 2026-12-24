@@ -221,6 +221,10 @@ func (s *Server) routes() {
 	h("POST /certs/{id}/delete", admin, s.certDelete)
 	h("POST /certs/wildcards", admin, s.wildcardAdd)
 	h("POST /certs/wildcards/{domain}/delete", admin, s.wildcardDelete)
+	h("GET /certs/clients", admin, s.clientsPage)
+	h("POST /certs/clients", admin, s.clientIssue)
+	h("POST /certs/clients/{id}/{act}", admin, s.clientRevoke)
+	h("GET /certs/clients/ca.pem", admin, s.clientCAFile)
 
 	h("GET /history", view, s.history)
 	h("GET /history/{id}", view, s.version)

@@ -194,6 +194,9 @@ type Desired struct {
 	// LogDir is Caddy's log directory (same path inside the Caddy
 	// container). Empty disables file logs: the panel log and access logs.
 	LogDir string
+	// Clients is the panel's client authority and its accepted certificates,
+	// for the sites that ask for them. It is not part of the versioned model.
+	Clients ClientTrust
 }
 
 var (

@@ -145,7 +145,31 @@ func (a *Applier) Desired(ctx context.Context) (model.Desired, error) {
 		return model.Desired{}, err
 	}
 	d := model.Desired{Settings: st, Sites: sites, PKI: pki, FilesDir: a.files, Snippets: snippets, LogDir: a.logs}
+	if d.Clients, err = a.ClientTrust(ctx); err != nil {
+		return model.Desired{}, err
+	}
 	return d, a.LoadSecrets(ctx, &d)
+}
+
+// ClientTrust loads the panel's client authority and the certificates it
+// issued that are neither revoked nor expired.
+func (a *Applier) ClientTrust(ctx context.Context) (model.ClientTrust, error) {
+	ca, err := a.st.ClientCA(ctx)
+	if err != nil || ca.CertPEM == "" {
+		return model.ClientTrust{}, err
+	}
+	certs, err := a.st.ClientCerts(ctx)
+	if err != nil {
+		return model.ClientTrust{}, err
+	}
+	t := model.ClientTrust{CACert: ca.CertPEM}
+	now := time.Now()
+	for _, c := range certs {
+		if c.Active(now) {
+			t.Leaves = append(t.Leaves, c.CertPEM)
+		}
+	}
+	return t, nil
 }
 
 // LoadSecrets decrypts the secret blobs the PKI references. Missing or

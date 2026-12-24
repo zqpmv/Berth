@@ -1,0 +1,74 @@
+{{define "title"}}{{.T "cl.title"}}{{end}}
+{{define "content"}}
+{{with .Data}}
+<div class="page">
+  <div class="page-head"><div><h1>{{$.T "cl.title"}}</h1><p class="muted">{{$.T "cl.lead"}}</p></div></div>
+  {{if .Saved}}{{template "flash" ($.T "common.saved")}}{{end}}
+  {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
+
+  {{with .Issued}}
+  <section class="card" id="issued">
+    <h2>{{$.T "cl.issued_title" .Name}}</h2>
+    <div class="alert alert-warn" role="status">{{template "icon" "warn"}}<div>{{$.T "cl.issued_once"}}</div></div>
+    <p>{{$.T "cl.p12_password"}}</p>
+    <div class="secret-once" id="p12-password">{{.Password}}</div>
+    <div class="form-actions">
+      <a class="btn btn-primary" id="p12-download" download="{{.File}}.p12" href="{{.P12}}">{{template "icon" "download"}} {{$.T "cl.download_p12"}}</a>
+      <a class="btn" id="pem-download" download="{{.File}}.pem" href="{{.PEM}}">{{template "icon" "download"}} {{$.T "cl.download_pem"}}</a>
+    </div>
+    <p class="hint">{{$.T "cl.issued_hint"}}</p>
+  </section>
+  {{end}}
+
+  <section class="card">
+    <h2>{{$.T "cl.list"}}</h2>
+    {{if .Certs}}
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>{{$.T "st.name"}}</th><th class="hide-sm">{{$.T "cl.issued"}}</th><th>{{$.T "ce.expires"}}</th><th>{{$.T "common.status"}}</th><th class="right"><span class="sr-only">{{$.T "common.actions"}}</span></th></tr></thead>
+      <tbody>
+      {{range .Certs}}
+        <tr>
+          <td><b>{{.Name}}</b><div class="cell-sub mono">{{.Serial}}</div></td>
+          <td class="hide-sm small">{{date .CreatedAt}}{{if .CreatedBy}}<div class="cell-sub">{{.CreatedBy}}</div>{{end}}</td>
+          <td class="small">{{date .NotAfter}}{{if eq .Status "ok"}}<div class="cell-sub">{{until .NotAfter}}</div>{{end}}</td>
+          <td>{{if eq .Status "revoked"}}<span class="pill pill-red">{{$.T "cl.revoked"}}</span>{{else if eq .Status "expired"}}<span class="pill pill-red">{{$.T "ce.expired_s"}}</span>{{else}}<span class="pill pill-green">{{$.T "ce.ok"}}</span>{{end}}</td>
+          <td class="right">
+            {{if eq .Status "ok"}}<form method="post" action="/certs/clients/{{.ID}}/revoke" class="inline" data-confirm="{{$.T "cl.revoke_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "cl.revoke"}}</button></form>
+            {{else}}<form method="post" action="/certs/clients/{{.ID}}/delete" class="inline" data-confirm="{{$.T "cl.delete_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "common.delete"}}</button></form>{{end}}
+          </td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+    </div>
+    {{else}}<p class="muted">{{$.T "cl.empty"}}</p>{{end}}
+
+    {{if .CanSecrets}}
+    <form method="post" action="/certs/clients" class="form sub-card" autocomplete="off">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <div class="field-row">
+        <label class="grow">{{$.T "cl.name"}}<input name="name" value="{{.Name}}" maxlength="64" required placeholder="{{$.T "cl.name_ph"}}"><small class="hint">{{$.T "cl.name_hint"}}</small></label>
+        <label>{{$.T "cl.days"}}<input type="number" name="days" min="1" max="3650" value="{{.Days}}" required></label>
+      </div>
+      <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "cl.issue"}}</button></div>
+    </form>
+    {{else}}<p class="hint warn-text">{{$.T "cl.no_key"}}</p>{{end}}
+  </section>
+
+  <section class="card">
+    <h2>{{$.T "cl.how"}}</h2>
+    <p>{{$.T "cl.how_site"}}</p>
+    {{if .UsedBy}}<p>{{$.T "cl.used_by"}} <b>{{join .UsedBy ", "}}</b></p>{{else}}<p class="muted">{{$.T "cl.used_none"}}</p>{{end}}
+    <p class="hint">{{$.T "cl.how_revoke"}}</p>
+    {{with .CA}}
+    <dl class="kv">
+      <dt>{{$.T "cl.ca"}}</dt><dd>{{.Subject}} — <a href="/certs/clients/ca.pem">berth-client-ca.pem</a></dd>
+      <dt>SHA-256</dt><dd class="mono small">{{.Fingerprint}}</dd>
+      <dt>{{$.T "ce.expires"}}</dt><dd>{{date .NotAfter}}</dd>
+    </dl>
+    {{else}}<p class="muted">{{$.T "cl.ca_none"}}</p>{{end}}
+  </section>
+</div>
+{{end}}
+{{end}}
