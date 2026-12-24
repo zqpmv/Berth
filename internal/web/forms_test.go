@@ -90,14 +90,25 @@ func postRoutes(t *testing.T) []postRoute {
 // reads, itself or through the package functions it hands the request to.
 func handlerReads(t *testing.T) map[string][]string {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
+	names, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
+	var files []*ast.File
+	for _, n := range names {
+		if strings.HasSuffix(n, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, n, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
 	// Accessors read the field named by their second parameter.
 	accessors := map[string]bool{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
+	{
+		for _, file := range files {
 			for _, d := range file.Decls {
 				fn, ok := d.(*ast.FuncDecl)
 				if !ok || fn.Body == nil || fn.Recv != nil || fn.Type.Params.NumFields() < 2 {
@@ -130,8 +141,8 @@ func handlerReads(t *testing.T) map[string][]string {
 	}
 	direct := map[string]map[string]bool{}
 	calls := map[string]map[string]bool{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
+	{
+		for _, file := range files {
 			for _, d := range file.Decls {
 				fn, ok := d.(*ast.FuncDecl)
 				if !ok || fn.Body == nil {
