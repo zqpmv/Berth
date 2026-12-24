@@ -413,6 +413,10 @@ details.menu > summary { list-style: none; cursor: pointer; }
 details.menu > summary::-webkit-details-marker { display: none; }
 details.menu .menu-body { position: absolute; right: 0; z-index: 20; min-width: 340px; margin-top: 6px; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.14); }
 details.menu .menu-body .inline-form:first-child { margin-top: 0; }
+/* A table scrolls sideways, which also clips what hangs below its rows:
+   while a row menu is open the table lets it out. */
+.table-wrap:has(details.menu[open]) { overflow: visible; }
+.table-wrap + .card { margin-top: 16px; }
 .qr { display: block; width: 200px; height: 200px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--border); }
 .enrol { display: grid; grid-template-columns: max-content 1fr; gap: 24px; align-items: start; }
 .codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; font-family: var(--mono); font-size: 15px; padding: 14px 18px; background: var(--surface-2); border-radius: 10px; margin: 0 0 12px; list-style: none; }

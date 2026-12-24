@@ -334,6 +334,20 @@ func TestBrowserFlow(t *testing.T) {
 	must(page.Click("form[action='/users'] button.btn-primary"))
 	waitFor("text=maria")
 	shot("35-users")
+	// The row menu hangs below the table; the table must not clip it. The
+	// last row is the hard case: its menu has no row below to fall on.
+	must(page.Locator("details.menu > summary").Last().Click())
+	clipped, err := page.Evaluate(`() => {
+		const b = document.querySelector("details.menu[open] .menu-body").getBoundingClientRect();
+		const hit = (x, y) => { const el = document.elementFromPoint(x, y); return el && el.closest(".menu-body"); };
+		return !(hit(b.left + 4, b.top + 4) && hit(b.right - 4, b.bottom - 4));
+	}`)
+	must(err)
+	if clipped == true {
+		shot("fail")
+		t.Fatal("the row menu on the users page is clipped by the table")
+	}
+	shot("35-users-menu")
 	_, err = page.Goto(e.panel.URL + "/account")
 	must(err)
 	must(page.Click("form[action='/account/2fa/start'] button"))
