@@ -67,9 +67,9 @@
 {{end}}
 
 {{define "content"}}{{$d := .Data}}{{$o := $d.O}}
-<div class="page narrow">
+<div class="page narrow has-toc">
   <div class="page-head"><div><h1>{{$.T "sv.title"}}</h1><p class="muted">{{$.T "sv.sub"}}</p></div></div>
-  <nav class="subnav" aria-label="{{$.T "sv.title"}}">
+  <nav class="subnav toc" data-toc aria-label="{{$.T "sv.title"}}">
     <a href="#general">{{$.T "sv.general"}}</a><a href="#logs">{{$.T "sv.logs"}}</a><a href="#metrics">{{$.T "sv.metrics"}}</a>
     <a href="#tls">TLS</a><a href="#servers">{{$.T "sv.servers"}}</a><a href="#errors">{{$.T "sv.errors"}}</a><a href="#managed">{{$.T "sv.managed"}}</a>
   </nav>

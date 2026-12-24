@@ -100,6 +100,34 @@
     if (e.target.form) syncWhen(e.target.form);
   });
   document.addEventListener("DOMContentLoaded", function () { syncWhen(document); });
+
+  // Section list (nav[data-toc]): marks the link of the section being read.
+  function initToc() {
+    var nav = document.querySelector("nav[data-toc]");
+    if (!nav) return;
+    var items = [];
+    nav.querySelectorAll('a[href^="#"]').forEach(function (a) {
+      var el = document.getElementById(a.getAttribute("href").slice(1));
+      if (el) items.push({ a: a, el: el });
+    });
+    if (!items.length) return;
+    var queued = false;
+    function mark() {
+      queued = false;
+      var cur = items[0];
+      items.forEach(function (it) { if (it.el.getBoundingClientRect().top <= 120) cur = it; });
+      // At the very bottom the last sections can be too short to reach the line.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = items[items.length - 1];
+      items.forEach(function (it) {
+        if (it === cur) it.a.setAttribute("aria-current", "location"); else it.a.removeAttribute("aria-current");
+      });
+    }
+    function later() { if (!queued) { queued = true; window.requestAnimationFrame(mark); } }
+    window.addEventListener("scroll", later, { passive: true });
+    window.addEventListener("resize", later);
+    mark();
+  }
+  document.addEventListener("DOMContentLoaded", initToc);
   document.addEventListener("htmx:afterSwap", function (e) { syncWhen(e.target); });
 
   // ----- Tab inserts a tab in code textareas (Esc then Tab leaves) -----

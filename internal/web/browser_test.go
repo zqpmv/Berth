@@ -267,6 +267,19 @@ func TestBrowserFlow(t *testing.T) {
 	must(page.Click("button.btn-primary"))
 	waitFor(".alert-ok")
 	shot("30-server")
+	// The section list sits to the right of the form, stays in view while
+	// scrolling and marks the section being read.
+	must(page.Click("nav[data-toc] a[href='#tls']"))
+	waitFor("nav[data-toc] a[href='#tls'][aria-current=location]")
+	tocBox, _ := page.Locator("nav[data-toc]").BoundingBox()
+	formBox, _ := page.Locator("form[action='/server']").BoundingBox()
+	if tocBox == nil || formBox == nil || tocBox.X < formBox.X+formBox.Width || tocBox.Y < 0 || tocBox.Y > 200 {
+		t.Fatalf("section list is not a column on the right that stays in view: list %+v, form %+v", tocBox, formBox)
+	}
+	if y, _ := page.Evaluate("window.scrollY"); fmt.Sprint(y) == "0" {
+		t.Fatal("a click in the section list did not scroll the page")
+	}
+	shot("30-server-sections")
 	sites, _ := e.st.Sites(context.Background())
 	for _, x := range sites {
 		if x.Opts.Log.Enabled {
