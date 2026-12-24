@@ -61,7 +61,7 @@ func TestServerFlow(t *testing.T) {
 	fetch := func(host, path string, hdr map[string]string) (*http.Response, string) {
 		t.Helper()
 		var last error
-		for i := 0; i < 40; i++ {
+		for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); { // by the clock: issuing a certificate is slow on a busy machine
 			req, _ := http.NewRequest("GET", "https://"+host+path, nil)
 			for k, v := range hdr {
 				req.Header.Set(k, v)

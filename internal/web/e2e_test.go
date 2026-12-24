@@ -304,7 +304,7 @@ func TestFirstRunPublishAndRollback(t *testing.T) {
 		},
 	}}
 	var got string
-	for i := 0; i < 30; i++ {
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); { // by the clock: issuing a certificate is slow on a busy machine
 		if r, err := hc.Get("https://whoami.home.lan/"); err == nil {
 			b, _ := io.ReadAll(r.Body)
 			r.Body.Close()

@@ -225,7 +225,7 @@ func TestPKIFlow(t *testing.T) {
 	dir := fmt.Sprintf("https://localhost:%d/acme/local/directory", e.httpsPort)
 	hc := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: poolOf([]byte(localRoot))}}}
 	var dirBody string
-	for i := 0; i < 40; i++ {
+	for deadline := time.Now().Add(45 * time.Second); time.Now().Before(deadline); { // by the clock: issuing a certificate is slow on a busy machine
 		if r, err := hc.Get(dir); err == nil {
 			b, _ := io.ReadAll(r.Body)
 			r.Body.Close()
