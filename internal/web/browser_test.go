@@ -292,6 +292,18 @@ func TestBrowserFlow(t *testing.T) {
 		t.Fatal("a click in the section list did not scroll the page")
 	}
 	shot("30-server-sections")
+	// Settings has the same list.
+	if _, err := page.Goto(e.panel.URL + "/settings"); err != nil {
+		t.Fatal(err)
+	}
+	must(page.Click("nav[data-toc] a[href='#domains']"))
+	waitFor("nav[data-toc] a[href='#domains'][aria-current=location]")
+	tocBox, _ = page.Locator("nav[data-toc]").BoundingBox()
+	formBox, _ = page.Locator("form[action='/settings']").BoundingBox()
+	if tocBox == nil || formBox == nil || tocBox.X < formBox.X+formBox.Width || tocBox.Y < 0 || tocBox.Y > 200 {
+		t.Fatalf("settings: section list is not a column on the right that stays in view: list %+v, form %+v", tocBox, formBox)
+	}
+	shot("31-settings-sections")
 	sites, _ := e.st.Sites(context.Background())
 	for _, x := range sites {
 		if x.Opts.Log.Enabled {

@@ -77,6 +77,7 @@ type env struct {
 	disc      *discovery.Service
 	backup    *backup.Service
 	stopCaddy func()
+	ap        *apply.Applier
 }
 
 func port(t *testing.T) int {
@@ -175,7 +176,7 @@ func setupWith(t *testing.T, containers []discovery.Container) *env {
 	t.Cleanup(panel.Close)
 	jar, _ := cookiejar.New(nil)
 	return &env{panel: panel, caddy: c, httpsPort: s.HTTPSPort, httpPort: s.HTTPPort, st: st, dir: dir,
-		logDir: logDir, docker: fd, disc: disc, backup: bk, stopCaddy: stopCaddy,
+		logDir: logDir, docker: fd, disc: disc, backup: bk, stopCaddy: stopCaddy, ap: ap,
 		client: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 

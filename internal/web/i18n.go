@@ -162,7 +162,7 @@ var messages = map[string]map[string]string{
 		"au.title": "Журнал аудита", "au.when": "Когда", "au.who": "Кто", "au.ip": "IP", "au.action": "Действие", "au.target": "Объект",
 		"au.details": "Подробности",
 		// settings
-		"se.title": "Настройки", "se.general": "Общие", "se.offline": "Без интернета",
+		"se.title": "Настройки", "se.toc_panel": "Панель и корень", "se.general": "Общие", "se.offline": "Без интернета",
 		"se.offline_hint": "Публичные ACME запрещены, OCSP-stapling выключен, панель не делает внешних запросов.",
 		"se.default_tls":  "TLS-режим по умолчанию", "se.acme_email": "Email для ACME-аккаунта", "se.acme_staging": "Тестовый сервер Let’s Encrypt (staging)",
 		"se.panel_host": "Адрес панели", "se.panel_host_hint": "Панель публикуется через Caddy только для частных сетей. Пусто — не публиковать.",
@@ -284,7 +284,7 @@ var messages = map[string]map[string]string{
 		"hi.current": "current", "hi.rolled_back": "Rolled back.",
 		"au.title": "Audit log", "au.when": "When", "au.who": "Who", "au.ip": "IP", "au.action": "Action", "au.target": "Target",
 		"au.details": "Details",
-		"se.title":   "Settings", "se.general": "General", "se.offline": "Offline mode",
+		"se.title":   "Settings", "se.toc_panel": "Panel and root", "se.general": "General", "se.offline": "Offline mode",
 		"se.offline_hint": "Public ACME is blocked, OCSP stapling is off, the panel makes no outbound requests.",
 		"se.default_tls":  "Default TLS mode", "se.acme_email": "ACME account email", "se.acme_staging": "Let’s Encrypt staging server",
 		"se.panel_host": "Panel address", "se.panel_host_hint": "The panel is published through Caddy for private networks only. Empty — not published.",

@@ -468,6 +468,31 @@ func (a *Applier) PruneHistory(ctx context.Context, st model.Settings) {
 	}
 }
 
+// PruneStored applies the saved retention settings now.
+func (a *Applier) PruneStored(ctx context.Context) {
+	st, err := a.st.Settings(ctx)
+	if err != nil {
+		a.log.Error("pruning config history failed", "err", err)
+		return
+	}
+	a.PruneHistory(ctx, st)
+}
+
+// RunHistoryPruner prunes at start and then every interval, so that the
+// limit in days holds on an install where nothing is applied for months.
+func (a *Applier) RunHistoryPruner(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		a.PruneStored(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // ApplyError wraps a Caddy rejection with a human message.
 type ApplyError struct{ Err error }
 

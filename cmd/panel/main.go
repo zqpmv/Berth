@@ -258,6 +258,7 @@ func run(log *slog.Logger) error {
 	}
 
 	go applier.RunReconciler(ctx, 60*time.Second)
+	go applier.RunHistoryPruner(ctx, time.Hour)
 	go func() {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()

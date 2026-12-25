@@ -1,15 +1,19 @@
 {{define "title"}}{{.T "se.title"}}{{end}}
 {{define "content"}}
 {{with .Data}}
-<div class="page narrow">
+<div class="page narrow has-toc">
   <div class="page-head"><div><h1>{{$.T "se.title"}}</h1></div>
     <div class="actions"><a class="btn" href="/settings/oidc">{{template "icon" "key"}} {{$.T "oidc.title"}}</a></div></div>
+  <nav class="subnav toc" data-toc aria-label="{{$.T "se.title"}}">
+    <a href="#general">{{$.T "se.general"}}</a><a href="#panel">{{$.T "se.toc_panel"}}</a><a href="#history">{{$.T "se.history"}}</a>
+    <a href="#autopublish">{{$.T "ap.title"}}</a><a href="#domains">{{$.T "se.base_domains"}}</a><a href="#caddy">{{$.T "se.caddy"}}</a>
+  </nav>
   {{template "flash" .Flash}}
   {{if .Error}}<div class="alert alert-error" role="alert">{{template "icon" "warn"}}<div>{{.Error}}</div></div>{{end}}
 
   <form method="post" action="/settings" class="form" x-data="siteForm" data-tls="{{.S.DefaultTLS}}">
     <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-    <section class="card">
+    <section class="card" id="general">
       <h2>{{$.T "se.general"}}</h2>
       <label class="check"><input type="checkbox" name="offline" {{if .S.Offline}}checked{{end}}><span>{{$.T "se.offline"}}<small class="hint">{{$.T "se.offline_hint"}}</small></span></label>
       <fieldset class="sub"><legend>{{$.T "se.default_tls"}}</legend>
@@ -27,7 +31,7 @@
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="panel">
       <h2>{{$.T "nav.overview"}} / {{$.T "nav.ca"}}</h2>
       <label>{{$.T "se.panel_host"}}<input name="panel_host" value="{{.S.PanelHost}}" placeholder="panel.home.lan" spellcheck="false"><small class="hint">{{$.T "se.panel_host_hint"}}</small></label>
       <label class="check"><input type="checkbox" name="root_publishing" {{if .S.RootPublishing}}checked{{end}}><span>{{$.T "se.root_pub"}}</span></label>
@@ -61,7 +65,7 @@
     <div class="form-actions"><span class="spacer"></span><button class="btn btn-primary">{{$.T "common.save"}}</button></div>
   </form>
 
-  <section class="card">
+  <section class="card" id="domains">
     <h2>{{$.T "se.base_domains"}}</h2>
     <ul class="plain domain-list">
       {{range .BaseDomains}}
@@ -92,7 +96,7 @@
     </form>
   </section>
 
-  <section class="card">
+  <section class="card" id="caddy">
     <h2>{{$.T "se.caddy"}}</h2>
     <dl class="kv">
       <dt>admin {{template "docs" dict "Base" $.DocsBase "Path" "caddyfile/options#admin"}}</dt><dd><code>{{.S.AdminListen}}</code> <span class="pill pill-gray">{{$.T "common.readonly"}}</span></dd>

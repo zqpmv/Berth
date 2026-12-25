@@ -1,0 +1,32 @@
+name: Heavy scenarios
+
+# The two integration scenarios that are too slow for every push: DNS-01
+# with BIND (builds Caddy with a DNS module) and SSO with Authentik.
+# Weekly, and by hand from the Actions tab. A scheduled run that fails
+# sends GitHub's usual e-mail to the repository owner.
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: heavy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scenario:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [dns01, authentik]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: test/integration/run.sh ${{ matrix.scenario }}

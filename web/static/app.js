@@ -111,13 +111,18 @@
       if (el) items.push({ a: a, el: el });
     });
     if (!items.length) return;
-    var queued = false;
+    var queued = false, picked = null;
+    items.forEach(function (it) { it.a.addEventListener("click", function () { picked = it; later(); }); });
     function mark() {
       queued = false;
       var cur = items[0];
       items.forEach(function (it) { if (it.el.getBoundingClientRect().top <= 120) cur = it; });
       // At the very bottom the last sections can be too short to reach the line.
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) cur = items[items.length - 1];
+      // The section just picked in the list wins there, as long as it is on screen.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
+        var r = picked && picked.el.getBoundingClientRect();
+        cur = r && r.top >= 0 && r.top < window.innerHeight ? picked : items[items.length - 1];
+      }
       items.forEach(function (it) {
         if (it === cur) it.a.setAttribute("aria-current", "location"); else it.a.removeAttribute("aria-current");
       });
@@ -125,6 +130,10 @@
     function later() { if (!queued) { queued = true; window.requestAnimationFrame(mark); } }
     window.addEventListener("scroll", later, { passive: true });
     window.addEventListener("resize", later);
+    // Scrolling by hand ends the pick; the smooth scroll after a click does not.
+    ["wheel", "touchmove", "keydown"].forEach(function (ev) {
+      window.addEventListener(ev, function () { picked = null; }, { passive: true });
+    });
     mark();
   }
   document.addEventListener("DOMContentLoaded", initToc);

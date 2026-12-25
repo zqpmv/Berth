@@ -89,8 +89,8 @@ jobs:
 
   integration:
     # The stack next to real HAProxy, OpenTelemetry Collector, Pebble,
-    # Keycloak and Authelia (the "light" set; dns01 and authentik are run by
-    # hand: test/integration/run.sh all).
+    # Keycloak and Authelia (the "light" set; dns01 and authentik run weekly
+    # in heavy.yml).
     needs: test
     runs-on: ubuntu-latest
     steps:

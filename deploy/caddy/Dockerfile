@@ -27,4 +27,9 @@ RUN { setcap -r /usr/bin/caddy 2>/dev/null || true; } \
  && mkdir -p /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy \
  && chown -R 65532:65532 /data /config /run/caddy /var/lib/caddy-panel/files /var/log/caddy
 USER 65532:65532
+# Healthy while the admin API answers on its socket: that is what the panel
+# needs from Caddy. Ports 80/443 are not checked: a fresh install serves
+# nothing until the panel sends the first config.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD curl -fsS -o /dev/null --max-time 4 --unix-socket /run/caddy/admin.sock http://localhost/config/admin/listen || exit 1
 ENTRYPOINT ["/entrypoint.sh"]

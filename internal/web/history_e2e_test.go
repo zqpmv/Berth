@@ -107,4 +107,24 @@ func TestHistoryRetention(t *testing.T) {
 	if resp, body := e.do(t, "POST", fmt.Sprintf("/history/%d/rollback", oldest), url.Values{"_csrf": {csrf}}, nil); resp.StatusCode != 303 {
 		t.Fatalf("rollback to #%d: %d\n%s", oldest, resp.StatusCode, body)
 	}
+
+	// The limit in days holds without any apply: the hourly pass removes
+	// versions that grew old while nothing changed.
+	if resp, body := settings(url.Values{"history_keep": {"0"}, "history_days": {"30"}}); resp.StatusCode != 303 {
+		t.Fatalf("save retention in days: %d\n%s", resp.StatusCode, body)
+	}
+	have := count()
+	if have < 3 {
+		t.Fatalf("expected at least 3 versions, have %d", have)
+	}
+	vs, _ = e.st.Versions(ctx, 10)
+	current := vs[0].ID
+	if _, err := e.st.DB().ExecContext(ctx, "UPDATE config_versions SET created_at = created_at - INTERVAL 40 DAY"); err != nil {
+		t.Fatal(err)
+	}
+	e.ap.PruneStored(ctx)
+	vs, _ = e.st.Versions(ctx, 10)
+	if len(vs) != 1 || vs[0].ID != current {
+		t.Fatalf("after the pass %d versions remain, want only the current #%d", len(vs), current)
+	}
 }
