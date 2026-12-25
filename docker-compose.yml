@@ -14,7 +14,7 @@ name: caddy-panel
 
 services:
   caddy:
-    image: ghcr.io/zqpmv/berth-caddy:1.3.0
+    image: ghcr.io/zqpmv/berth-caddy:1.4.0
     restart: unless-stopped
     ports:
       - "80:80"
@@ -38,7 +38,7 @@ services:
     networks: [caddy]
 
   panel:
-    image: ghcr.io/zqpmv/berth-panel:1.3.0
+    image: ghcr.io/zqpmv/berth-panel:1.4.0
     restart: unless-stopped
     depends_on:
       mariadb:
