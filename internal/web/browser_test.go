@@ -213,7 +213,7 @@ func TestBrowserFlow(t *testing.T) {
 	if dl.SuggestedFilename() != "client.p12" {
 		t.Fatalf("download name %q", dl.SuggestedFilename())
 	}
-	shot("26-client-cert-issued")
+	shot("42-client-cert-issued")
 	_, err = page.Goto(e.panel.URL + "/sites")
 	must(err)
 	must(page.Click("a.cell-title:has-text('localhost')"))
@@ -291,7 +291,7 @@ func TestBrowserFlow(t *testing.T) {
 	if y, _ := page.Evaluate("window.scrollY"); fmt.Sprint(y) == "0" {
 		t.Fatal("a click in the section list did not scroll the page")
 	}
-	shot("30-server-sections")
+	shot("43-server-sections")
 	// Settings has the same list.
 	if _, err := page.Goto(e.panel.URL + "/settings"); err != nil {
 		t.Fatal(err)
@@ -303,7 +303,7 @@ func TestBrowserFlow(t *testing.T) {
 	if tocBox == nil || formBox == nil || tocBox.X < formBox.X+formBox.Width || tocBox.Y < 0 || tocBox.Y > 200 {
 		t.Fatalf("settings: section list is not a column on the right that stays in view: list %+v, form %+v", tocBox, formBox)
 	}
-	shot("31-settings-sections")
+	shot("44-settings-sections")
 	sites, _ := e.st.Sites(context.Background())
 	for _, x := range sites {
 		if x.Opts.Log.Enabled {
@@ -359,7 +359,7 @@ func TestBrowserFlow(t *testing.T) {
 		shot("fail")
 		t.Fatal("the row menu on the users page is clipped by the table")
 	}
-	shot("35-users-menu")
+	shot("45-users-menu")
 	_, err = page.Goto(e.panel.URL + "/account")
 	must(err)
 	must(page.Click("form[action='/account/2fa/start'] button"))
