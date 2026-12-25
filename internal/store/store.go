@@ -1201,3 +1201,13 @@ func (s *Store) DeleteClientCert(ctx context.Context, id int64) (bool, error) {
 	n, err := res.RowsAffected()
 	return n > 0, err
 }
+
+// RevokeAllClientCerts revokes every certificate that is not revoked yet and
+// reports how many there were.
+func (s *Store) RevokeAllClientCerts(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, "UPDATE client_certs SET revoked_at = CURRENT_TIMESTAMP(3) WHERE revoked_at IS NULL")
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

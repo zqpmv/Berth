@@ -60,6 +60,22 @@ var apiSchemas = obj{
 		"action": str(""), "target": str(""), "details": str(""), "version_id": obj{"type": "integer"}}}),
 	"Backup":     obj{"type": "object", "properties": obj{"name": str("File name"), "size": obj{"type": "integer"}, "created": obj{"type": "string", "format": "date-time"}}},
 	"BackupList": arr(ref("Backup")),
+	"ClientCert": obj{"type": "object", "properties": obj{
+		"id": obj{"type": "integer"}, "name": str("Who it was issued to (the certificate's CN)"), "serial": str("Hex serial number"),
+		"status":     obj{"enum": []string{"valid", "revoked", "expired"}},
+		"not_before": obj{"type": "string", "format": "date-time"}, "not_after": obj{"type": "string", "format": "date-time"},
+		"created_by": str(""), "created_at": obj{"type": "string", "format": "date-time"}, "revoked_at": obj{"type": "string", "format": "date-time"}}},
+	"ClientCertList": arr(ref("ClientCert")),
+	"ClientCertInput": obj{"type": "object", "required": []string{"name"}, "additionalProperties": false, "properties": obj{
+		"name": str("1-64 letters, digits, spaces and . _ @ -"), "days": obj{"type": "integer", "minimum": 1, "maximum": 3650, "default": 365}}},
+	"ClientCertIssued": obj{"type": "object", "description": "The private key, the password and the files are returned only here; the panel does not keep them.", "properties": obj{
+		"certificate": ref("ClientCert"), "cert_pem": str("The certificate"), "key_pem": str("Its private key, PKCS #8, not encrypted"),
+		"ca_pem": str("The client authority"), "p12_password": str("Password of both .p12 files"),
+		"p12": str("PKCS #12, base64 (AES-256)"), "p12_legacy": str("PKCS #12, base64, old format (3DES, SHA-1) for systems that reject the modern one")}},
+	"ClientCARotateInput": obj{"type": "object", "required": []string{"confirm"}, "additionalProperties": false, "properties": obj{
+		"confirm": obj{"const": "ROTATE"}}},
+	"ClientCARotated": obj{"type": "object", "properties": obj{
+		"ok": obj{"type": "boolean"}, "revoked": obj{"type": "integer", "description": "Certificates that stopped working"}, "ca_pem": str("The new authority")}},
 }
 
 var pathParam = regexp.MustCompile(`\{([a-z]+)\}`)
@@ -79,7 +95,7 @@ func (s *Server) openAPI() obj {
 			},
 		}
 		resp := op["responses"].(obj)
-		if rt.Method == "POST" && (strings.HasSuffix(rt.Path, "/sites") || strings.HasSuffix(rt.Path, "/publish")) {
+		if rt.Method == "POST" && (strings.HasSuffix(rt.Path, "/sites") || strings.HasSuffix(rt.Path, "/publish") || strings.HasSuffix(rt.Path, "/backups") || strings.HasSuffix(rt.Path, "/client-certs")) {
 			resp["201"], resp["200"] = resp["200"], nil
 			delete(resp, "200")
 		}

@@ -166,3 +166,10 @@ func Issue(caCertPEM string, caKeyDER []byte, name string, days int, now time.Ti
 func (i *Issued) P12(password string) ([]byte, error) {
 	return pkcs12.Modern.Encode(i.key, i.Cert, []*x509.Certificate{i.ca}, password)
 }
+
+// P12Legacy is P12 in the old format (3DES, SHA-1). It protects the key
+// poorly, and exists because Apple's keychain on many macOS and iOS versions
+// rejects the modern format with "MAC verification failed".
+func (i *Issued) P12Legacy(password string) ([]byte, error) {
+	return pkcs12.Legacy.Encode(i.key, i.Cert, []*x509.Certificate{i.ca}, password)
+}

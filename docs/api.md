@@ -46,6 +46,21 @@ curl -X POST -H "Authorization: Bearer $T" $P/api/v1/versions/12/rollback
 | `POST /versions/{id}/rollback` | администратор |
 | `GET /audit` | администратор |
 | `GET /backups`, `POST /backups` (пароль из расписания) | администратор |
+| `GET /client-certs`, `POST /client-certs`, `POST /client-certs/{id}/revoke`, `DELETE /client-certs/{id}`, `POST /client-certs/ca/rotate` | администратор |
+
+### Клиентские сертификаты
+
+```sh
+# выпустить на 90 дней; ответ содержит ключ, пароль и оба файла .p12 (base64) — только один раз
+curl -sX POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+  -d '{"name":"anna-laptop","days":90}' $P/api/v1/client-certs > anna.json
+jq -r .p12 anna.json | base64 -d > anna.p12; jq -r .p12_password anna.json
+
+curl -X POST   -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/revoke   # отозвать, действует сразу
+curl -X DELETE -H "Authorization: Bearer $T" $P/api/v1/client-certs/7          # убрать из списка (409, пока действует)
+```
+
+`POST /client-certs/ca/rotate` с телом `{"confirm":"ROTATE"}` заменяет центр и отзывает все сертификаты. Файл с ответом на выпуск содержит закрытый ключ — храните и удаляйте его соответственно.
 
 Полный список путей, ролей и схем тел — в `/api/openapi.json`. Изменения через API проходят тот же путь, что и через интерфейс: проверка, компиляция, применение к Caddy, новая версия в истории; при ошибке Caddy база не меняется (ответ 422 с текстом ошибки).
 

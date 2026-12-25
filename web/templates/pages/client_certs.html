@@ -14,6 +14,7 @@
     <div class="secret-once" id="p12-password">{{.Password}}</div>
     <div class="form-actions">
       <a class="btn btn-primary" id="p12-download" download="{{.File}}.p12" href="{{.P12}}">{{template "icon" "download"}} {{$.T "cl.download_p12"}}</a>
+      <a class="btn" id="p12-legacy-download" download="{{.File}}-legacy.p12" href="{{.P12Legacy}}">{{template "icon" "download"}} {{$.T "cl.download_p12_legacy"}}</a>
       <a class="btn" id="pem-download" download="{{.File}}.pem" href="{{.PEM}}">{{template "icon" "download"}} {{$.T "cl.download_pem"}}</a>
     </div>
     <p class="hint">{{$.T "cl.issued_hint"}}</p>
@@ -67,6 +68,19 @@
       <dt>SHA-256</dt><dd class="mono small">{{.Fingerprint}}</dd>
       <dt>{{$.T "ce.expires"}}</dt><dd>{{date .NotAfter}}</dd>
     </dl>
+    {{if $.Data.CASoon}}<p class="hint warn-text">{{$.T "cl.ca_soon"}}</p>{{end}}
+    {{if $.Data.CanSecrets}}
+    <details class="sub">
+      <summary>{{$.T "cl.rotate"}}</summary>
+      <p class="hint">{{$.T "cl.rotate_hint"}}</p>
+      <form method="post" action="/certs/clients/ca/rotate" class="form inline-form" autocomplete="off">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input name="confirm" placeholder="ROTATE" aria-label="{{$.T "cl.rotate_confirm"}}" required spellcheck="false">
+        <button class="btn btn-danger">{{$.T "cl.rotate_btn"}}</button>
+      </form>
+      <p class="hint">{{$.T "cl.rotate_confirm"}}</p>
+    </details>
+    {{end}}
     {{else}}<p class="muted">{{$.T "cl.ca_none"}}</p>{{end}}
   </section>
 </div>

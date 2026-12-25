@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html/template"
 	"math/big"
 	"net/http"
@@ -30,7 +31,8 @@ type clientCertView struct {
 
 type issuedView struct {
 	Name, Password string
-	P12, PEM       template.URL // data: URLs of the downloads
+	P12, P12Legacy template.URL // data: URLs of the downloads
+	PEM            template.URL
 	File           string
 }
 
@@ -43,6 +45,7 @@ type clientsData struct {
 	Saved      bool
 	CanSecrets bool
 	Days       int
+	CASoon     bool // the authority expires within a year
 	Name       string
 }
 
@@ -62,6 +65,7 @@ func (s *Server) clientsData(ctx context.Context) clientsData {
 	}
 	if ca, err := s.st.ClientCA(ctx); err == nil && ca.CertPEM != "" {
 		if c, err := clientpki.ParseCert(ca.CertPEM); err == nil {
+			d.CASoon = time.Until(c.NotAfter) < 365*24*time.Hour
 			d.CA = &RootInfo{PEM: ca.CertPEM, DER: c.Raw, Fingerprint: fingerprint(c.Raw), NotAfter: c.NotAfter, Subject: c.Subject.CommonName}
 		}
 	}
@@ -136,52 +140,63 @@ func (s *Server) changeClients(r *http.Request, comment string, mutate func(*mod
 	return err
 }
 
-func (s *Server) clientIssue(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	if !s.cfg.Applier.CanStoreSecrets() {
-		s.clientsFail(w, r, errors.New(T(pickLang(r), "cl.no_key")), "")
-		return
-	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	days, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("days")))
-	now := time.Now()
+// clientBundle is a freshly issued certificate with everything that is
+// handed out once: the key, the password and the files.
+type clientBundle struct {
+	Rec       *store.ClientCert
+	KeyPEM    string
+	Password  string
+	P12       []byte // AES-256, the format OpenSSL 3 writes
+	P12Legacy []byte // 3DES and SHA-1, for systems that cannot read the modern one
+}
 
-	ca, err := s.st.ClientCA(ctx)
-	if err != nil {
-		s.clientsFail(w, r, err, name)
-		return
+var errNoSecretKey = errors.New("the panel's encryption key (PANEL_SECRET_KEY_FILE) is required")
+
+// clientAuthority returns the client CA with its key, creating one (not yet
+// saved: fresh is true) when there is none.
+func (s *Server) clientAuthority(ctx context.Context, now time.Time) (ca store.ClientCA, key []byte, fresh bool, err error) {
+	if !s.cfg.Applier.CanStoreSecrets() {
+		return ca, nil, false, errNoSecretKey
 	}
-	var caKey []byte
-	newCA := ca.CertPEM == ""
-	if newCA {
-		if ca.CertPEM, caKey, err = clientpki.NewCA(now); err == nil {
-			ca.KeySealed, err = s.cfg.Applier.Seal(caKey)
-		}
-	} else {
-		caKey, err = s.cfg.Applier.Open(ca.KeySealed)
+	if ca, err = s.st.ClientCA(ctx); err != nil {
+		return ca, nil, false, err
 	}
+	if ca.CertPEM != "" {
+		key, err = s.cfg.Applier.Open(ca.KeySealed)
+		return ca, key, false, err
+	}
+	if ca.CertPEM, key, err = clientpki.NewCA(now); err == nil {
+		ca.KeySealed, err = s.cfg.Applier.Seal(key)
+	}
+	return ca, key, true, err
+}
+
+// issueClient issues a certificate and records it; the web page and the API
+// share it.
+func (s *Server) issueClient(r *http.Request, name string, days int) (*clientBundle, error) {
+	ctx := r.Context()
+	now := time.Now()
+	ca, caKey, newCA, err := s.clientAuthority(ctx, now)
 	if err != nil {
-		s.clientsFail(w, r, err, name)
-		return
+		return nil, err
 	}
 	is, err := clientpki.Issue(ca.CertPEM, caKey, name, days, now)
 	if err != nil {
-		s.clientsFail(w, r, err, name)
-		return
+		return nil, err
 	}
-	pw, err := p12Password()
-	if err != nil {
-		s.clientsFail(w, r, err, name)
-		return
+	b := &clientBundle{KeyPEM: is.KeyPEM}
+	if b.Password, err = p12Password(); err != nil {
+		return nil, err
 	}
-	p12, err := is.P12(pw)
-	if err != nil {
-		s.clientsFail(w, r, err, name)
-		return
+	if b.P12, err = is.P12(b.Password); err != nil {
+		return nil, err
 	}
-	rec := &store.ClientCert{Name: name, Serial: is.Serial, CertPEM: is.CertPEM, NotBefore: is.Cert.NotBefore, NotAfter: is.Cert.NotAfter}
-	if u := currentUser(r); u != nil {
-		rec.CreatedBy = u.Username
+	if b.P12Legacy, err = is.P12Legacy(b.Password); err != nil {
+		return nil, err
+	}
+	b.Rec = &store.ClientCert{Name: name, Serial: is.Serial, CertPEM: is.CertPEM, NotBefore: is.Cert.NotBefore, NotAfter: is.Cert.NotAfter}
+	if a := s.actor(r); a.Username != "" {
+		b.Rec.CreatedBy = a.Username
 	}
 	err = s.changeClients(r, "issue client certificate "+name,
 		func(t *model.ClientTrust) {
@@ -194,18 +209,115 @@ func (s *Server) clientIssue(w http.ResponseWriter, r *http.Request) {
 					return err
 				}
 			}
-			return s.st.AddClientCert(ctx, rec)
+			return s.st.AddClientCert(ctx, b.Rec)
 		})
 	if err != nil {
+		return nil, err
+	}
+	s.auditLog(r, "pki.client.issue", name, "serial "+is.Serial)
+	return b, nil
+}
+
+// clientCert finds an issued certificate by ID; nil when there is none.
+func (s *Server) clientCert(ctx context.Context, id int64) (*store.ClientCert, error) {
+	certs, err := s.st.ClientCerts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range certs {
+		if certs[i].ID == id {
+			return &certs[i], nil
+		}
+	}
+	return nil, nil
+}
+
+// revokeClient revokes a certificate: Caddy stops accepting it first, then
+// the revocation is recorded.
+func (s *Server) revokeClient(r *http.Request, cert *store.ClientCert) error {
+	err := s.changeClients(r, "revoke client certificate "+cert.Name,
+		func(t *model.ClientTrust) {
+			kept := t.Leaves[:0:0]
+			for _, l := range t.Leaves {
+				if l != cert.CertPEM {
+					kept = append(kept, l)
+				}
+			}
+			t.Leaves = kept
+		},
+		func(ctx context.Context) error {
+			_, err := s.st.RevokeClientCert(ctx, cert.ID)
+			return err
+		})
+	if err == nil {
+		s.auditLog(r, "pki.client.revoke", cert.Name, "serial "+cert.Serial)
+	}
+	return err
+}
+
+var errClientStillValid = errors.New("revoke a valid certificate before removing it")
+
+// deleteClient removes a revoked or expired certificate from the list.
+func (s *Server) deleteClient(r *http.Request, cert *store.ClientCert) error {
+	ok, err := s.st.DeleteClientCert(r.Context(), cert.ID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errClientStillValid
+	}
+	s.auditLog(r, "pki.client.delete", cert.Name, "serial "+cert.Serial)
+	return nil
+}
+
+// rotateClientCA replaces the client authority. Every certificate of the old
+// one stops working: that is the point when its key may have leaked.
+func (s *Server) rotateClientCA(r *http.Request) (revoked int64, err error) {
+	if !s.cfg.Applier.CanStoreSecrets() {
+		return 0, errNoSecretKey
+	}
+	var ca store.ClientCA
+	var key []byte
+	if ca.CertPEM, key, err = clientpki.NewCA(time.Now()); err != nil {
+		return 0, err
+	}
+	if ca.KeySealed, err = s.cfg.Applier.Seal(key); err != nil {
+		return 0, err
+	}
+	err = s.changeClients(r, "replace the client certificate authority",
+		func(t *model.ClientTrust) { *t = model.ClientTrust{CACert: ca.CertPEM} },
+		func(ctx context.Context) error {
+			if err := s.st.SaveClientCA(ctx, ca); err != nil {
+				return err
+			}
+			revoked, err = s.st.RevokeAllClientCerts(ctx)
+			return err
+		})
+	if err == nil {
+		s.auditLog(r, "pki.client.ca_rotate", "client CA", fmt.Sprintf("%d certificates revoked", revoked))
+	}
+	return revoked, err
+}
+
+func (s *Server) clientIssue(w http.ResponseWriter, r *http.Request) {
+	name := strings.TrimSpace(r.FormValue("name"))
+	days, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("days")))
+	b, err := s.issueClient(r, name, days)
+	if err != nil {
+		if errors.Is(err, errNoSecretKey) {
+			err = errors.New(T(pickLang(r), "cl.no_key"))
+		}
 		s.clientsFail(w, r, err, name)
 		return
 	}
-	s.auditLog(r, "pki.client.issue", name, "serial "+is.Serial)
-	d := s.clientsData(ctx)
-	d.Issued = &issuedView{Name: name, Password: pw, File: fileSafe(name),
-		// The panel builds these URLs itself from base64, so they are safe to mark as such.
-		P12: template.URL("data:application/x-pkcs12;base64," + base64.StdEncoding.EncodeToString(p12)),                            //nolint:gosec // G203
-		PEM: template.URL("data:application/x-pem-file;base64," + base64.StdEncoding.EncodeToString([]byte(is.CertPEM+is.KeyPEM)))} //nolint:gosec // G203
+	// The panel builds these URLs itself from base64, so they are safe to mark as such.
+	data := func(mime string, raw []byte) template.URL {
+		return template.URL("data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw)) //nolint:gosec // G203
+	}
+	d := s.clientsData(r.Context())
+	d.Issued = &issuedView{Name: name, Password: b.Password, File: fileSafe(name),
+		P12: data("application/x-pkcs12", b.P12), P12Legacy: data("application/x-pkcs12", b.P12Legacy),
+		PEM: data("application/x-pem-file", []byte(b.Rec.CertPEM+b.KeyPEM))}
 	// The page carries a private key: it must not be cached.
 	w.Header().Set("Cache-Control", "no-store")
 	s.render(w, http.StatusOK, "client_certs", s.page(r, "clients", d))
@@ -229,55 +341,45 @@ func fileSafe(name string) string {
 }
 
 func (s *Server) clientRevoke(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	certs, err := s.st.ClientCerts(ctx)
+	cert, err := s.clientCert(r.Context(), id)
 	if err != nil {
 		s.clientsFail(w, r, err, "")
 		return
 	}
-	var cert *store.ClientCert
-	for i := range certs {
-		if certs[i].ID == id {
-			cert = &certs[i]
-		}
-	}
-	if act := r.PathValue("act"); cert == nil || (act != "revoke" && act != "delete") {
+	act := r.PathValue("act")
+	if cert == nil || (act != "revoke" && act != "delete") {
 		s.fail(w, r, http.StatusNotFound, T(pickLang(r), "err.not_found"))
 		return
 	}
-	if r.PathValue("act") == "delete" {
-		ok, err := s.st.DeleteClientCert(ctx, id)
-		if err != nil || !ok {
-			if err == nil {
-				err = errors.New(T(pickLang(r), "cl.delete_active"))
-			}
-			s.clientsFail(w, r, err, "")
-			return
+	if act == "delete" {
+		err = s.deleteClient(r, cert)
+		if errors.Is(err, errClientStillValid) {
+			err = errors.New(T(pickLang(r), "cl.delete_active"))
 		}
-		s.auditLog(r, "pki.client.delete", cert.Name, "serial "+cert.Serial)
-		s.redirect(w, r, "/certs/clients?saved=1")
-		return
+	} else {
+		err = s.revokeClient(r, cert)
 	}
-	err = s.changeClients(r, "revoke client certificate "+cert.Name,
-		func(t *model.ClientTrust) {
-			kept := t.Leaves[:0:0]
-			for _, l := range t.Leaves {
-				if l != cert.CertPEM {
-					kept = append(kept, l)
-				}
-			}
-			t.Leaves = kept
-		},
-		func(ctx context.Context) error {
-			_, err := s.st.RevokeClientCert(ctx, id)
-			return err
-		})
 	if err != nil {
 		s.clientsFail(w, r, err, "")
 		return
 	}
-	s.auditLog(r, "pki.client.revoke", cert.Name, "serial "+cert.Serial)
+	s.redirect(w, r, "/certs/clients?saved=1")
+}
+
+// clientCARotate replaces the authority after the word ROTATE is typed.
+func (s *Server) clientCARotate(w http.ResponseWriter, r *http.Request) {
+	if r.FormValue("confirm") != "ROTATE" {
+		s.clientsFail(w, r, errors.New(T(pickLang(r), "cl.rotate_confirm_needed")), "")
+		return
+	}
+	if _, err := s.rotateClientCA(r); err != nil {
+		if errors.Is(err, errNoSecretKey) {
+			err = errors.New(T(pickLang(r), "cl.no_key"))
+		}
+		s.clientsFail(w, r, err, "")
+		return
+	}
 	s.redirect(w, r, "/certs/clients?saved=1")
 }
 

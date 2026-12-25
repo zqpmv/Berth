@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"html"
 	"net"
@@ -67,6 +68,15 @@ func TestPanelClientCertificates(t *testing.T) {
 		}
 		if cert.Subject.CommonName != name || len(chain) != 1 || chain[0].Subject.CommonName != "Berth client CA" {
 			t.Fatalf(".p12 content: CN %q, chain %d", cert.Subject.CommonName, len(chain))
+		}
+		// The file for older systems holds the same certificate under the same password.
+		old := regexp.MustCompile(`id="p12-legacy-download" download="[^"]+" href="data:application/x-pkcs12;base64,([A-Za-z0-9+/=]+)"`).FindStringSubmatch(page)
+		if old == nil {
+			t.Fatal("no .p12 for older systems on the page")
+		}
+		oldRaw, _ := base64.StdEncoding.DecodeString(old[1])
+		if _, oldCert, _, err := pkcs12.DecodeChain(oldRaw, pw[1]); err != nil || !oldCert.Equal(cert) || string(oldRaw) == string(raw) {
+			t.Fatalf("the .p12 for older systems: %v", err)
 		}
 		pemBytes, _ := base64.StdEncoding.DecodeString(pemB[1])
 		if _, err := tls.X509KeyPair(pemBytes, pemBytes); err != nil {
@@ -159,4 +169,104 @@ func TestPanelClientCertificates(t *testing.T) {
 	if resp, body := e.do(t, "GET", "/certs/clients/ca.pem", nil, nil); resp.StatusCode != 200 || !strings.Contains(body, "BEGIN CERTIFICATE") || strings.Contains(body, "PRIVATE") {
 		t.Fatalf("client CA download: %d", resp.StatusCode)
 	}
+
+	// ---- the same through the REST API ----
+	mkToken := func(name, role string) string {
+		t.Helper()
+		m := newTokenRe.FindStringSubmatch(post("/account/tokens", url.Values{"name": {name}, "role": {role}, "days": {"30"}}, 200))
+		if m == nil {
+			t.Fatalf("no token %s on the page", name)
+		}
+		return m[1]
+	}
+	tok, viewer := mkToken("certs", "admin"), mkToken("look", "viewer")
+	if code, _ := e.api(t, "GET", "/api/v1/client-certs", viewer, nil); code != 403 {
+		t.Fatalf("a viewer token lists client certificates: %d", code)
+	}
+	if code, _ := e.api(t, "POST", "/api/v1/client-certs", viewer, map[string]any{"name": "eve"}); code != 403 {
+		t.Fatalf("a viewer token issues a client certificate: %d", code)
+	}
+	if code, out := e.api(t, "POST", "/api/v1/client-certs", tok, map[string]any{"name": "", "days": 30}); code != 422 {
+		t.Fatalf("empty name through the API: %d %s", code, out)
+	}
+	code, out := e.api(t, "POST", "/api/v1/client-certs", tok, map[string]any{"name": "dave", "days": 30})
+	if code != 201 {
+		t.Fatalf("issue through the API: %d %s", code, out)
+	}
+	var issued struct {
+		Certificate struct {
+			ID     int64  `json:"id"`
+			Status string `json:"status"`
+		} `json:"certificate"`
+		CertPEM, KeyPEM, CAPEM string
+		Password               string `json:"p12_password"`
+		P12                    string `json:"p12"`
+		P12Legacy              string `json:"p12_legacy"`
+	}
+	var flat map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(out), &issued); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal([]byte(out), &flat)
+	json.Unmarshal(flat["cert_pem"], &issued.CertPEM)
+	json.Unmarshal(flat["key_pem"], &issued.KeyPEM)
+	json.Unmarshal(flat["ca_pem"], &issued.CAPEM)
+	dave, err := tls.X509KeyPair([]byte(issued.CertPEM), []byte(issued.KeyPEM))
+	if err != nil || issued.Certificate.Status != "valid" || !strings.Contains(issued.CAPEM, "BEGIN CERTIFICATE") {
+		t.Fatalf("API answer: %v, status %q", err, issued.Certificate.Status)
+	}
+	for _, f := range []string{issued.P12, issued.P12Legacy} {
+		raw, _ := base64.StdEncoding.DecodeString(f)
+		if _, c, _, err := pkcs12.DecodeChain(raw, issued.Password); err != nil || c.Subject.CommonName != "dave" {
+			t.Fatalf("a .p12 from the API does not open: %v", err)
+		}
+	}
+	mustOpen("dave, issued through the API", &dave)
+	if code, out := e.api(t, "GET", "/api/v1/client-certs", tok, nil); code != 200 || !strings.Contains(out, `"name": "dave"`) || strings.Contains(out, "PRIVATE") || strings.Contains(out, "BEGIN") {
+		t.Fatalf("API list: %d %s", code, out)
+	}
+	daveURL := fmt.Sprintf("/api/v1/client-certs/%d", issued.Certificate.ID)
+	if code, _ := e.api(t, "DELETE", daveURL, tok, nil); code != 409 {
+		t.Fatalf("deleting a valid certificate through the API: %d, want 409", code)
+	}
+	if code, out := e.api(t, "POST", daveURL+"/revoke", tok, nil); code != 200 {
+		t.Fatalf("revoke through the API: %d %s", code, out)
+	}
+	mustRefuse("dave, revoked through the API", &dave)
+	mustOpen("carol after dave's revocation", &carol)
+	if code, _ := e.api(t, "DELETE", daveURL, tok, nil); code != 200 {
+		t.Fatalf("deleting a revoked certificate through the API: %d", code)
+	}
+	if code, _ := e.api(t, "POST", daveURL+"/revoke", tok, nil); code != 404 {
+		t.Fatalf("revoking a deleted certificate: %d, want 404", code)
+	}
+
+	// ---- replacing the authority revokes everything it signed ----
+	_, oldCA := e.do(t, "GET", "/certs/clients/ca.pem", nil, nil)
+	post("/certs/clients/ca/rotate", url.Values{"confirm": {"rotate"}}, 422)
+	mustOpen("carol after a rotation that was not confirmed", &carol)
+	if code, _ := e.api(t, "POST", "/api/v1/client-certs/ca/rotate", tok, map[string]any{"confirm": "yes"}); code != 422 {
+		t.Fatalf("API rotation without the confirmation word: %d", code)
+	}
+	post("/certs/clients/ca/rotate", url.Values{"confirm": {"ROTATE"}}, 303)
+	_, newCA := e.do(t, "GET", "/certs/clients/ca.pem", nil, nil)
+	if newCA == oldCA || !strings.Contains(newCA, "BEGIN CERTIFICATE") {
+		t.Fatal("the authority did not change")
+	}
+	mustRefuse("carol after the authority was replaced", &carol)
+	list, _ := e.st.ClientCerts(ctx)
+	for _, c := range list {
+		if c.RevokedAt == nil {
+			t.Fatalf("%s is not marked revoked after the rotation", c.Name)
+		}
+	}
+	erin := issue("erin")
+	mustOpen("erin, issued by the new authority", &erin)
+	mustRefuse("carol after erin was issued", &carol)
+	// And through the API.
+	code, out = e.api(t, "POST", "/api/v1/client-certs/ca/rotate", tok, map[string]any{"confirm": "ROTATE"})
+	if code != 200 || !strings.Contains(out, `"revoked": 1`) {
+		t.Fatalf("API rotation: %d %s", code, out)
+	}
+	mustRefuse("erin after the API rotation", &erin)
 }

@@ -2,6 +2,9 @@ package clientpki
 
 import (
 	"crypto/x509"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -84,5 +87,49 @@ func TestIssue(t *testing.T) {
 		if _, err := Issue(caPEM, caKey, good, 30, now); err != nil {
 			t.Errorf("name %q: %v", good, err)
 		}
+	}
+}
+
+// Both .p12 files are read by OpenSSL, an implementation other than the one
+// that wrote them, and use the algorithms they are meant to.
+func TestP12OpenSSL(t *testing.T) {
+	bin, err := exec.LookPath("openssl")
+	if err != nil {
+		t.Skip("openssl is not installed")
+	}
+	now := time.Now()
+	caPEM, caKey, _ := NewCA(now)
+	is, err := Issue(caPEM, caKey, "anna", 30, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pw = "abcd-efgh-jkmn-pqrs"
+	modern, _ := is.P12(pw)
+	legacy, _ := is.P12Legacy(pw)
+	info := func(name string, raw []byte, extra ...string) string {
+		t.Helper()
+		f := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(f, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args := append([]string{"pkcs12", "-in", f, "-passin", "pass:" + pw, "-info", "-nodes"}, extra...)
+		out, err := exec.Command(bin, args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("openssl cannot read %s: %v\n%s", name, err, out)
+		}
+		return string(out)
+	}
+	m := info("modern.p12", modern)
+	if !strings.Contains(m, "AES-256-CBC") || !strings.Contains(m, "CN=anna") || !strings.Contains(m, "CN=Berth client CA") || !strings.Contains(m, "PRIVATE KEY") {
+		t.Fatalf("modern .p12:\n%s", m)
+	}
+	// OpenSSL 3 reads the old algorithms only with its legacy provider.
+	if exec.Command(bin, "list", "-providers", "-provider", "legacy").Run() != nil {
+		t.Log("openssl has no legacy provider: the old-format file is not checked")
+		return
+	}
+	l := info("legacy.p12", legacy, "-legacy")
+	if !strings.Contains(l, "pbeWithSHA1And3-KeyTripleDES-CBC") || !strings.Contains(l, "CN=anna") || !strings.Contains(l, "PRIVATE KEY") {
+		t.Fatalf("legacy .p12:\n%s", l)
 	}
 }
