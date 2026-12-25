@@ -409,6 +409,45 @@ func TestBrowserFlow(t *testing.T) {
 	page.WaitForTimeout(500)
 	shot("17-mobile-sites")
 
+	// 7. Layout audit: every page at four widths, with each tab shown and
+	// each collapsed block and row menu opened. Nothing may stick out of the
+	// viewport or of its card, and nothing that pops up may be clipped.
+	var lastVersion string
+	if vs, _ := e.st.Versions(context.Background(), 1); len(vs) > 0 {
+		lastVersion = fmt.Sprintf("/history/%d", vs[0].ID)
+	}
+	sitePath := strings.TrimPrefix(siteURL, e.panel.URL)
+	auditPages := []string{"/", "/containers", "/sites", "/sites/new", sitePath, sitePath + "/proxy", sitePath + "/rules", sitePath + "/rules/new",
+		sitePath + "/access", sitePath + "/extra", sitePath + "/logs", "/snippets", "/snippets/new", "/modules", "/server", "/logs", "/metrics",
+		"/import", "/pki", "/pki/ca/new", "/issuers", "/issuers/new", "/certs", "/certs/clients", "/history", lastVersion, "/settings",
+		"/settings/raw", "/settings/oidc", "/users", "/account", "/backups", "/audit", "/api/docs"}
+	var layout []string
+	for _, width := range []int{1360, 1024, 820, 390} {
+		page.SetViewportSize(width, 860)
+		for _, path := range auditPages {
+			if path == "" {
+				continue
+			}
+			if _, err := page.Goto(e.panel.URL + path); err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			page.WaitForTimeout(150)
+			found, err := page.Evaluate(layoutAuditJS)
+			must(err)
+			list, _ := found.([]any)
+			for _, f := range list {
+				layout = append(layout, fmt.Sprintf("%4d  %-28s %v", width, path, f))
+			}
+			if (len(list) > 0 || os.Getenv("LAYOUT_SHOTS") != "") && shots != "" {
+				page.Screenshot(playwright.PageScreenshotOptions{FullPage: playwright.Bool(true),
+					Path: playwright.String(filepath.Join(shots, fmt.Sprintf("layout-%d-%s.png", width, strings.Trim(strings.ReplaceAll(path, "/", "_"), "_"))))})
+			}
+		}
+	}
+	if len(layout) > 0 {
+		t.Errorf("%d layout problems:\n%s", len(layout), strings.Join(layout, "\n"))
+	}
+
 	// The refused fragment (step 27) answers 422 on purpose.
 	var real []string
 	for _, m := range consoleErrors {
@@ -421,3 +460,80 @@ func TestBrowserFlow(t *testing.T) {
 		t.Fatalf("browser console errors: %v", consoleErrors)
 	}
 }
+
+// layoutAuditJS returns the layout problems of the page it runs in.
+const layoutAuditJS = `() => {
+	const out = new Set();
+	const vw = document.documentElement.clientWidth;
+	const main = document.querySelector("main");
+	if (!main) return [];
+	const label = el => {
+		let s = el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.className && el.className.baseVal === undefined ? "." + String(el.className).trim().split(/\s+/).join(".") : "");
+		if (el.name) s += "[name=" + el.name + "]";
+		const txt = (el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 30);
+		return txt ? s + " “" + txt + "”" : s;
+	};
+	// An ancestor that scrolls sideways is allowed to hold wide content.
+	const scrollsX = el => {
+		// An absolutely positioned element escapes a scrolling ancestor
+		// unless that ancestor (or something inside it) is its containing block.
+		let escapes = false;
+		for (let p = el; p && p !== document.body; p = p.parentElement) {
+			const st = getComputedStyle(p);
+			if (p !== el) {
+				if (/(auto|scroll)/.test(st.overflowX) && !escapes) return true;
+				if (st.position !== "static") escapes = false;
+			}
+			if (st.position === "absolute") escapes = true;
+			if (st.position === "fixed") return false;
+		}
+		return false;
+	};
+	const visible = el => {
+		const r = el.getBoundingClientRect();
+		return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden" && !el.closest(".sr-only");
+	};
+	const measure = where => {
+		if (document.documentElement.scrollWidth > vw + 1) {
+			// Name the widest offenders, hidden ones included: they widen the page too.
+			const wide = [...document.body.querySelectorAll("*")].filter(el => !el.closest(".skip") && !scrollsX(el) && el.getBoundingClientRect().right > vw + 1)
+				.filter((el, _, all) => !all.some(o => o !== el && el.contains(o))).slice(0, 3).map(label);
+			out.add(where + "the page scrolls sideways (" + document.documentElement.scrollWidth + " > " + vw + "): " + wide.join("; "));
+		}
+		for (const el of document.body.querySelectorAll("*")) {
+			if (!visible(el) || el.closest("svg") && el.tagName !== "svg" || el.closest(".skip")) continue;
+			const r = el.getBoundingClientRect();
+			const pos = getComputedStyle(el).position;
+			if (r.right > vw + 1 && !scrollsX(el)) { out.add(where + "beyond the viewport: " + label(el)); continue; }
+			if (r.left < -1 && main.contains(el) && !scrollsX(el)) { out.add(where + "cut off on the left: " + label(el)); continue; }
+			const box = main.contains(el) && el.parentElement && el.parentElement.closest(".card, .drawer, .alert, form");
+			if (box && pos !== "absolute" && pos !== "fixed" && !el.closest(".menu-body") && !scrollsX(el)) {
+				const b = box.getBoundingClientRect();
+				if (r.right > b.right + 1 || r.left < b.left - 1) out.add(where + "sticks out of its box: " + label(el));
+			}
+		}
+	};
+	// Something that pops up must be reachable at its corners.
+	const clipped = el => {
+		const r = el.getBoundingClientRect();
+		if (r.bottom > window.innerHeight || r.top < 0) el.scrollIntoView({block: "center"});
+		const q = el.getBoundingClientRect();
+		const hit = (x, y) => { const h = document.elementFromPoint(x, y); return h && el.contains(h); };
+		return !(hit(q.left + 6, q.top + 6) && hit(q.right - 6, q.bottom - 6));
+	};
+	const pass = where => {
+		for (const d of main.querySelectorAll("details:not(.menu)")) if (visible(d)) d.open = true;
+		measure(where);
+		for (const d of main.querySelectorAll("details.menu")) {
+			if (!visible(d)) continue;
+			d.open = true;
+			const body = d.querySelector(".menu-body");
+			if (body && clipped(body)) out.add(where + "menu is clipped: " + label(d.closest("tr") || d));
+			d.open = false;
+		}
+	};
+	const tabs = [...main.querySelectorAll("[role=tab]")].filter(visible);
+	if (tabs.length === 0) pass("");
+	for (const tab of tabs) { tab.click(); pass("tab " + (tab.innerText || "").trim() + ": "); }
+	return [...out].slice(0, 12);
+}`

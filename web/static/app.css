@@ -417,6 +417,24 @@ details.menu .menu-body .inline-form:first-child { margin-top: 0; }
    while a row menu is open the table lets it out. */
 .table-wrap:has(details.menu[open]) { overflow: visible; }
 .table-wrap + .card { margin-top: 16px; }
+
+/* ----- narrow screens: nothing may widen the page ----- */
+/* Screen-reader labels are absolutely positioned; inside a scrolling table
+   they would escape it and stretch the page unless the table holds them. */
+.table-wrap { position: relative; }
+fieldset { min-width: 0; }
+main { overflow-wrap: break-word; }
+.hint { overflow-wrap: anywhere; }
+.form label.check > span { min-width: 0; overflow-wrap: anywhere; }
+.form select { max-width: 100%; min-width: 0; }
+ul.plain li { flex-wrap: wrap; }
+.form-actions { flex-wrap: wrap; }
+.inline-form { flex-wrap: wrap; }
+.inline-form label.check { flex: 0 0 auto; }
+.inline-form input[type=checkbox], .inline-form input[type=radio] { flex: 0 0 auto; width: auto; }
+@media (max-width: 520px) {
+  .btn { white-space: normal; height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; }
+}
 .qr { display: block; width: 200px; height: 200px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 10px; border: 1px solid var(--border); }
 .enrol { display: grid; grid-template-columns: max-content 1fr; gap: 24px; align-items: start; }
 .codes { display: grid; grid-template-columns: repeat(2, max-content); gap: 6px 24px; font-family: var(--mono); font-size: 15px; padding: 14px 18px; background: var(--surface-2); border-radius: 10px; margin: 0 0 12px; list-style: none; }
