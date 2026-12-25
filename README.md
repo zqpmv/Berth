@@ -4,7 +4,7 @@
 
 Веб-интерфейс для Caddy v2 («причал» для ваших контейнеров): видит Docker-контейнеры, публикует их в пару кликов, выпускает сертификаты встроенным CA без интернета, хранит историю конфигураций с откатом. Пользователи с ролями и 2FA, вход через SSO, зашифрованные резервные копии и REST API.
 
-*English summary below.*
+*English: [README.en.md](README.en.md).*
 
 ![Контейнеры](docs/screenshots/03-containers.png)
 
@@ -92,23 +92,3 @@ cd internal/web && unshare -rnm sh -c 'mount --bind /tmp/hosts.test /etc/hosts &
 ## Лицензия
 
 [Apache License 2.0](LICENSE). © 2026 zqpmv.
-
-## English summary
-
-Berth (formerly Caddy Panel) is a Go + HTMX web UI for Caddy v2. It discovers Docker containers, publishes them in two clicks, issues certificates from Caddy's internal CA (works fully offline) or Let's Encrypt, and versions every config with diff and rollback.
-
-Quick start: `./scripts/init-secrets.sh && docker compose up -d` (released images from GHCR; add `-f docker-compose.build.yml --build` to build from source), then open `http://127.0.0.1:8080`.
-
-The database is the source of truth. The generator is a pure function golden-tested against `caddy validate`. The admin API is reachable only over a 0660 unix socket. The Docker socket is accessed through a read-only proxy.
-
-Full PKI: several CAs with root/intermediate import, Caddy as an ACME server for the LAN, a directory of external ACME sources (step-ca, another Caddy, Let's Encrypt, ZeroSSL; EAB, DNS-01, trusted roots, fallback to the internal CA), uploaded certificates with expiry warnings, wildcard certificates, offline mode and a read-only certificate inventory. Private keys and credentials are encrypted with AES-256-GCM (`PANEL_SECRET_KEY_FILE`) and handed to Caddy as 0600 files.
-
-Rules and directives: ordered handle/route/handle_path rules with 12 matcher types and named matchers, load balancing with active/passive health checks and transport options (JSON checked against Caddy's own adaptation), basic_auth (encrypted bcrypt hashes) and forward_auth presets (Authelia, authentik, tinyauth, oauth2-proxy), headers/encode/request_body, error pages, snippets (`import` and `invoke`), one-click templates and a per-site Caddyfile escape hatch. Fragments are adapted by Caddy itself (`POST /adapt`) and checked against a policy that keeps editors away from Caddy's admin socket and data. Global raw JSON apps and a modules page complete it.
-
-Server operations: a Server page with Caddy's documented global options (logging, metrics incl. OTLP, TLS automation, per-port server options, global error pages; JSON checked against `caddy adapt`), per-site access logs with field filters, a live log viewer (SSE) with certificate events, a metrics dashboard and a LAN-only Prometheus template, Caddyfile import through `POST /adapt`, and opt-in auto-publishing by `berth.enable=true` labels (`caddy-panel.*` still accepted).
-
-Security and polish: Admin/Editor/Viewer roles, TOTP 2FA with recovery codes, OIDC single sign-on (Authentik, Keycloak, Authelia; PKCE, group→role mapping on every login, UserInfo fallback, no takeover of password accounts), strict session cookies with CSRF and rate limiting, sign-out everywhere, an audit log linked to config versions, password-encrypted backups (Argon2id + AES-256-GCM) of the whole database plus the CA keys with scheduled backups and version-checked restore — a backup restored on another machine brings back the sites and the same root CA — a REST API with scoped tokens and an OpenAPI 3.1 spec, a CodeMirror 6 editor under a strict CSP, On-Demand TLS gated by the panel's permission endpoint, `tls.certificates.automate`, read-only non-root containers, GitHub Actions CI (golangci-lint, tests, offline test, amd64/arm64 images) and an offline test on an `internal: true` network with step-ca.
-
-Everything is tested against real Caddy 2.11.9 (including a full ACME issuance from its own `acme_server`), MariaDB 12.3 LTS and headless Chromium. The Docker stack was brought up from scratch and checked end to end (publish, HTTPS, custom certificates, Caddy restart). `auto_https prefer_wildcard` is documented but missing in Caddy 2.11.9, so wildcards are done without it.
-
-Licensed under the [Apache License 2.0](LICENSE).
