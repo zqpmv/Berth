@@ -46,7 +46,7 @@ curl -X POST -H "Authorization: Bearer $T" $P/api/v1/versions/12/rollback
 | `POST /versions/{id}/rollback` | администратор |
 | `GET /audit` | администратор |
 | `GET /backups`, `POST /backups` (пароль из расписания) | администратор |
-| `GET /client-certs`, `POST /client-certs`, `POST /client-certs/{id}/revoke`, `DELETE /client-certs/{id}`, `POST /client-certs/ca/rotate` | администратор |
+| `GET /client-certs`, `POST /client-certs`, `POST /client-certs/{id}/reissue`, `POST /client-certs/{id}/revoke`, `DELETE /client-certs/{id}`, `POST /client-certs/ca/rotate` | администратор |
 
 ### Клиентские сертификаты
 
@@ -57,10 +57,11 @@ curl -sX POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' 
 jq -r .p12 anna.json | base64 -d > anna.p12; jq -r .p12_password anna.json
 
 curl -X POST   -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/revoke   # отозвать, действует сразу
+curl -sX POST  -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/reissue > anna.json   # новый на то же имя и срок, старый отзывается
 curl -X DELETE -H "Authorization: Bearer $T" $P/api/v1/client-certs/7          # убрать из списка (409, пока действует)
 ```
 
-`POST /client-certs/ca/rotate` с телом `{"confirm":"ROTATE"}` заменяет центр и отзывает все сертификаты; с `"keep_issued": true` выпущенные сертификаты продолжают работать до конца срока или отзыва. Файл с ответом на выпуск содержит закрытый ключ — храните и удаляйте его соответственно.
+`POST /client-certs/ca/rotate` с телом `{"confirm":"ROTATE"}` заменяет центр и отзывает все сертификаты; с `"keep_issued": true` выпущенные сертификаты продолжают работать до конца срока или отзыва. В списке у сертификата, который скоро истечёт, стоит `"expires_soon": true` — по нему удобно перевыпускать заранее. Файл с ответом на выпуск содержит закрытый ключ — храните и удаляйте его соответственно.
 
 Полный список путей, ролей и схем тел — в `/api/openapi.json`. Изменения через API проходят тот же путь, что и через интерфейс: проверка, компиляция, применение к Caddy, новая версия в истории; при ошибке Caddy база не меняется (ответ 422 с текстом ошибки).
 

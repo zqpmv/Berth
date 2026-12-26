@@ -18,6 +18,7 @@ type apiClientCert struct {
 	Name      string     `json:"name"`
 	Serial    string     `json:"serial"`
 	Status    string     `json:"status"` // valid | revoked | expired
+	Soon      bool       `json:"expires_soon"`
 	NotBefore time.Time  `json:"not_before"`
 	NotAfter  time.Time  `json:"not_after"`
 	CreatedBy string     `json:"created_by"`
@@ -25,8 +26,8 @@ type apiClientCert struct {
 	RevokedAt *time.Time `json:"revoked_at,omitempty"`
 }
 
-func apiClientCertOf(c store.ClientCert, now time.Time) apiClientCert {
-	out := apiClientCert{ID: c.ID, Name: c.Name, Serial: c.Serial, Status: "valid", NotBefore: c.NotBefore, NotAfter: c.NotAfter,
+func apiClientCertOf(c store.ClientCert, now time.Time, warnDays int) apiClientCert {
+	out := apiClientCert{Soon: expiresSoon(c, now, warnDays), ID: c.ID, Name: c.Name, Serial: c.Serial, Status: "valid", NotBefore: c.NotBefore, NotAfter: c.NotAfter,
 		CreatedBy: c.CreatedBy, CreatedAt: c.CreatedAt, RevokedAt: c.RevokedAt}
 	switch {
 	case c.RevokedAt != nil:
@@ -43,9 +44,9 @@ func (s *Server) apiClientCerts(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out, now := []apiClientCert{}, time.Now()
+	out, now, warn := []apiClientCert{}, time.Now(), s.certWarnDays(r.Context())
 	for _, c := range certs {
-		out = append(out, apiClientCertOf(c, now))
+		out = append(out, apiClientCertOf(c, now, warn))
 	}
 	apiJSON(w, http.StatusOK, out)
 }
@@ -74,13 +75,17 @@ func (s *Server) apiClientIssue(w http.ResponseWriter, r *http.Request) {
 	if in.Days == 0 {
 		in.Days = 365
 	}
-	b, err := s.issueClient(r, strings.TrimSpace(in.Name), in.Days)
+	b, err := s.issueClient(r, strings.TrimSpace(in.Name), in.Days, nil)
 	if err != nil {
 		apiChangeErr(w, err)
 		return
 	}
+	s.apiIssued(w, r, b)
+}
+
+func (s *Server) apiIssued(w http.ResponseWriter, r *http.Request, b *clientBundle) {
 	ca, _ := s.st.ClientCA(r.Context())
-	apiJSON(w, http.StatusCreated, apiClientIssued{Certificate: apiClientCertOf(*b.Rec, time.Now()),
+	apiJSON(w, http.StatusCreated, apiClientIssued{Certificate: apiClientCertOf(*b.Rec, time.Now(), s.certWarnDays(r.Context())),
 		CertPEM: b.Rec.CertPEM, KeyPEM: b.KeyPEM, CAPEM: ca.CertPEM, Password: b.Password,
 		P12: base64.StdEncoding.EncodeToString(b.P12), P12Legacy: base64.StdEncoding.EncodeToString(b.P12Legacy)})
 }
@@ -97,6 +102,25 @@ func (s *Server) apiClientByID(w http.ResponseWriter, r *http.Request) *store.Cl
 		apiErr(w, http.StatusNotFound, "client certificate not found")
 	}
 	return cert
+}
+
+// apiClientReissue issues a certificate in place of an existing one, which
+// is revoked.
+func (s *Server) apiClientReissue(w http.ResponseWriter, r *http.Request) {
+	cert := s.apiClientByID(w, r)
+	if cert == nil {
+		return
+	}
+	b, err := s.reissueClient(r, cert)
+	if errors.Is(err, errClientRevoked) {
+		apiErr(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		apiChangeErr(w, err)
+		return
+	}
+	s.apiIssued(w, r, b)
 }
 
 func (s *Server) apiClientRevoke(w http.ResponseWriter, r *http.Request) {

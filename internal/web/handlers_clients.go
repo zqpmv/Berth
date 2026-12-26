@@ -26,7 +26,7 @@ import (
 
 type clientCertView struct {
 	store.ClientCert
-	Status string // ok | revoked | expired
+	Status string // ok | soon | revoked | expired
 }
 
 type issuedView struct {
@@ -47,6 +47,8 @@ type clientsData struct {
 	Days       int
 	CASoon     bool // the authority expires within a year
 	OldCAs     int  // replaced authorities that are still trusted
+	Soon       int  // valid certificates that expire within WarnDays
+	WarnDays   int
 	Name       string
 }
 
@@ -54,6 +56,7 @@ func (s *Server) clientsData(ctx context.Context) clientsData {
 	d := clientsData{CanSecrets: s.cfg.Applier.CanStoreSecrets(), Days: clientpki.DefaultDays}
 	certs, _ := s.st.ClientCerts(ctx)
 	now := time.Now()
+	d.WarnDays = s.certWarnDays(ctx)
 	for _, c := range certs {
 		v := clientCertView{ClientCert: c, Status: "ok"}
 		switch {
@@ -61,6 +64,9 @@ func (s *Server) clientsData(ctx context.Context) clientsData {
 			v.Status = "revoked"
 		case !now.Before(c.NotAfter):
 			v.Status = "expired"
+		case expiresSoon(c, now, d.WarnDays):
+			v.Status = "soon"
+			d.Soon++
 		}
 		d.Certs = append(d.Certs, v)
 	}
@@ -78,6 +84,21 @@ func (s *Server) clientsData(ctx context.Context) clientsData {
 		}
 	}
 	return d
+}
+
+// certWarnDays is how long before the expiry of a certificate the panel
+// starts warning: the setting of the Certificates page.
+func (s *Server) certWarnDays(ctx context.Context) int {
+	if p, err := s.st.PKI(ctx); err == nil && p.CertWarnDays > 0 {
+		return p.CertWarnDays
+	}
+	return 14
+}
+
+// expiresSoon reports whether a certificate that still works expires within
+// days.
+func expiresSoon(c store.ClientCert, now time.Time, days int) bool {
+	return c.Active(now) && c.NotAfter.Before(now.Add(time.Duration(days)*24*time.Hour))
 }
 
 func (s *Server) clientsPage(w http.ResponseWriter, r *http.Request) {
@@ -174,8 +195,9 @@ func (s *Server) clientAuthority(ctx context.Context, now time.Time) (ca store.C
 }
 
 // issueClient issues a certificate and records it; the web page and the API
-// share it.
-func (s *Server) issueClient(r *http.Request, name string, days int) (*clientBundle, error) {
+// share it. With replace the new certificate takes the place of that one,
+// which is revoked in the same change.
+func (s *Server) issueClient(r *http.Request, name string, days int, replace *store.ClientCert) (*clientBundle, error) {
 	ctx := r.Context()
 	now := time.Now()
 	ca, caKey, newCA, err := s.clientAuthority(ctx, now)
@@ -200,10 +222,20 @@ func (s *Server) issueClient(r *http.Request, name string, days int) (*clientBun
 	if a := s.actor(r); a.Username != "" {
 		b.Rec.CreatedBy = a.Username
 	}
-	err = s.changeClients(r, "issue client certificate "+name,
+	comment, action, detail := "issue client certificate "+name, "pki.client.issue", "serial "+is.Serial
+	if replace != nil {
+		comment, action, detail = "reissue client certificate "+name, "pki.client.reissue", "serial "+is.Serial+" replaces "+replace.Serial
+	}
+	err = s.changeClients(r, comment,
 		func(t *model.ClientTrust) {
 			t.CACert = ca.CertPEM
-			t.Leaves = append(t.Leaves, is.CertPEM)
+			leaves := t.Leaves[:0:0]
+			for _, l := range t.Leaves {
+				if replace == nil || l != replace.CertPEM {
+					leaves = append(leaves, l)
+				}
+			}
+			t.Leaves = append(leaves, is.CertPEM)
 		},
 		func(ctx context.Context) error {
 			if newCA {
@@ -211,13 +243,34 @@ func (s *Server) issueClient(r *http.Request, name string, days int) (*clientBun
 					return err
 				}
 			}
-			return s.st.AddClientCert(ctx, b.Rec)
+			if err := s.st.AddClientCert(ctx, b.Rec); err != nil {
+				return err
+			}
+			if replace != nil {
+				_, err := s.st.RevokeClientCert(ctx, replace.ID)
+				return err
+			}
+			return nil
 		})
 	if err != nil {
 		return nil, err
 	}
-	s.auditLog(r, "pki.client.issue", name, "serial "+is.Serial)
+	s.auditLog(r, action, name, detail)
 	return b, nil
+}
+
+var errClientRevoked = errors.New("a revoked certificate is not reissued; issue a new one")
+
+// reissueClient issues a certificate with the name and the term of cert and
+// revokes cert. A revoked certificate is not reissued: whoever revoked it
+// meant its holder to lose access.
+func (s *Server) reissueClient(r *http.Request, cert *store.ClientCert) (*clientBundle, error) {
+	if cert.RevokedAt != nil {
+		return nil, errClientRevoked
+	}
+	days := int(cert.NotAfter.Sub(cert.NotBefore).Hours()/24 + 0.5)
+	days = min(max(days, 1), 3650)
+	return s.issueClient(r, cert.Name, days, cert)
 }
 
 // clientCert finds an issued certificate by ID; nil when there is none.
@@ -333,7 +386,7 @@ func (s *Server) rotateClientCA(r *http.Request, keep bool) (revoked int64, err 
 func (s *Server) clientIssue(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	days, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("days")))
-	b, err := s.issueClient(r, name, days)
+	b, err := s.issueClient(r, name, days, nil)
 	if err != nil {
 		if errors.Is(err, errNoSecretKey) {
 			err = errors.New(T(pickLang(r), "cl.no_key"))
@@ -341,6 +394,12 @@ func (s *Server) clientIssue(w http.ResponseWriter, r *http.Request) {
 		s.clientsFail(w, r, err, name)
 		return
 	}
+	s.showIssued(w, r, name, b)
+}
+
+// showIssued renders the page with the downloads of a certificate that has
+// just been issued.
+func (s *Server) showIssued(w http.ResponseWriter, r *http.Request, name string, b *clientBundle) {
 	// The panel builds these URLs itself from base64, so they are safe to mark as such.
 	data := func(mime string, raw []byte) template.URL {
 		return template.URL("data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw)) //nolint:gosec // G203
@@ -379,8 +438,23 @@ func (s *Server) clientRevoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	act := r.PathValue("act")
-	if cert == nil || (act != "revoke" && act != "delete") {
+	if cert == nil || (act != "revoke" && act != "delete" && act != "reissue") {
 		s.fail(w, r, http.StatusNotFound, T(pickLang(r), "err.not_found"))
+		return
+	}
+	if act == "reissue" {
+		b, err := s.reissueClient(r, cert)
+		switch {
+		case errors.Is(err, errNoSecretKey):
+			err = errors.New(T(pickLang(r), "cl.no_key"))
+		case errors.Is(err, errClientRevoked):
+			err = errors.New(T(pickLang(r), "cl.reissue_revoked"))
+		}
+		if err != nil {
+			s.clientsFail(w, r, err, "")
+			return
+		}
+		s.showIssued(w, r, cert.Name, b)
 		return
 	}
 	if act == "delete" {

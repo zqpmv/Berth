@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Releases a version: scripts/release.sh 1.2.3 [--dry-run]
 #
-# Turns the "Не выпущено" section of CHANGELOG.md into the section of the
-# new version, points docker-compose.yml at the new images, commits, pushes
-# main and creates the GitHub release with that section as its notes. The
-# tag makes CI build and publish the images.
+# Turns the "Не выпущено" section of CHANGELOG.md (and "Unreleased" of
+# CHANGELOG.en.md) into the section of the new version, points
+# docker-compose.yml at the new images, commits, pushes main and creates the
+# GitHub release with the Russian section as its notes. The tag makes CI
+# build and publish the images.
 #
 # --dry-run prints the release notes and changes nothing.
 set -euo pipefail
@@ -25,6 +26,12 @@ notes=$(awk -v h="$unreleased" '
   on && /^## / { exit }
   on { print }' CHANGELOG.md | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}')
 [[ -n ${notes//[[:space:]]/} ]] || die "the \"$unreleased\" section of CHANGELOG.md is empty: describe the changes first"
+# The English changelog is kept in step: its section must be filled in too.
+notes_en=$(awk '
+  $0 == "## Unreleased" { on = 1; next }
+  on && /^## / { exit }
+  on { print }' CHANGELOG.en.md)
+[[ -n ${notes_en//[[:space:]]/} ]] || die "the \"## Unreleased\" section of CHANGELOG.en.md is empty: translate the changes first"
 
 body="$notes
 
@@ -63,6 +70,9 @@ today=$(date +%Y-%m-%d)
 awk -v h="$unreleased" -v v="$version" -v d="$today" '
   $0 == h { print h; print ""; print "## " v " — " d; next }
   { print }' CHANGELOG.md > CHANGELOG.md.new && mv CHANGELOG.md.new CHANGELOG.md
+awk -v v="$version" -v d="$today" '
+  $0 == "## Unreleased" { print; print ""; print "## " v " — " d; next }
+  { print }' CHANGELOG.en.md > CHANGELOG.en.md.new && mv CHANGELOG.en.md.new CHANGELOG.en.md
 sed -i -E "s#(ghcr\.io/zqpmv/berth-(panel|caddy)):[0-9]+\.[0-9]+\.[0-9]+#\1:$version#" docker-compose.yml
 [[ $(grep -c "ghcr.io/zqpmv/berth-.*:$version\$" docker-compose.yml) == 2 ]] || die "docker-compose.yml: expected two images at $version"
 

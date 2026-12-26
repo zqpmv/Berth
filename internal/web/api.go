@@ -55,6 +55,7 @@ func (s *Server) apiTable() []apiRoute {
 		{"POST", "/api/v1/backups", admin, "Create a backup now (scheduled password)", "backups", "", "Backup", s.apiBackupCreate},
 		{"GET", "/api/v1/client-certs", admin, "Client certificates issued by the panel", "client-certs", "", "ClientCertList", s.apiClientCerts},
 		{"POST", "/api/v1/client-certs", admin, "Issue a client certificate; the key and the files are returned once", "client-certs", "ClientCertInput", "ClientCertIssued", s.apiClientIssue},
+		{"POST", "/api/v1/client-certs/{id}/reissue", admin, "Issue a certificate with the same name and term in place of this one, which is revoked", "client-certs", "", "ClientCertIssued", s.apiClientReissue},
 		{"POST", "/api/v1/client-certs/{id}/revoke", admin, "Revoke a client certificate", "client-certs", "", "Change", s.apiClientRevoke},
 		{"DELETE", "/api/v1/client-certs/{id}", admin, "Remove a revoked or expired certificate from the list", "client-certs", "", "Change", s.apiClientDelete},
 		{"POST", "/api/v1/client-certs/ca/rotate", admin, "Replace the client authority; revokes every issued certificate unless keep_issued is set", "client-certs", "ClientCARotateInput", "ClientCARotated", s.apiClientCARotate},

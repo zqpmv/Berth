@@ -2,7 +2,7 @@
 
 *Translated from the [Russian original](../sso.md), which is the source of truth.*
 
-Berth works as an OIDC client (authorization code + PKCE S256, `nonce` verification, `state` bound to a cookie). The provider can be any one with a discovery document at `/.well-known/openid-configuration`: Authentik, Keycloak, Authelia, Zitadel, Kanidm, Dex and so on.
+Berth works as an OIDC client (authorization code + PKCE S256, `nonce` verification, `state` bound to a cookie). Any provider with a discovery document at `/.well-known/openid-configuration` will do: Authentik, Keycloak, Authelia, Zitadel, Kanidm, Dex and so on.
 
 Configuration: **Settings → SSO sign-in**.
 
@@ -10,22 +10,22 @@ Configuration: **Settings → SSO sign-in**.
 |---|---|
 | Issuer URL | the provider address that serves the discovery document (see below) |
 | Client ID / secret | from the client settings at the provider; the secret is stored encrypted |
-| Redirect URI | shown on the page: `https://<panel>/auth/oidc/callback`. Enter it at the provider **exactly** |
+| Redirect URI | shown on the page: `https://<panel>/auth/oidc/callback`. Enter it at the provider **exactly as shown** |
 | Panel address | needed if the panel is opened through a proxy under a different name |
 | Scopes | `openid profile email` plus a scope with groups if the provider requires one (`groups` for Authelia) |
 | Groups claim | usually `groups` |
-| "Admin groups", "Editor groups", "Viewer groups" | group names for each role. Matching is case-insensitive; if several match, the highest role is taken |
-| "Role when no group matches" | for a user without any of the required groups. Empty means sign-in is denied |
-| "Create users on first sign-in" | creates the account itself. Otherwise only accounts that an administrator created beforehand as "SSO sign-in only" can sign in |
-| "Extra root certificates (PEM)" | PEM for a provider with a certificate from a local CA (the panel's own CAs are trusted automatically) |
+| Admin groups, Editor groups, Viewer groups | group names for each role. Matching is case-insensitive; if several match, the highest role wins |
+| Role when no group matches | for a user without any of the required groups. Empty means sign-in is denied |
+| Create users on first sign-in | the panel creates the account itself. Otherwise only accounts that an administrator created beforehand as "SSO sign-in only" can sign in |
+| Extra root certificates (PEM) | PEM for a provider with a certificate from a local CA (the panel's own CAs are trusted automatically) |
 
-**The role is recalculated at every sign-in** from the groups: once a person is removed from a group at the provider, they lose the rights at the next sign-in.
+**The role is recalculated at every sign-in** from the groups: once a person is removed from a group at the provider, they lose their rights at the next sign-in.
 
 Security:
 
 - A matching name **never** links SSO to an account that has a password, only to an "SSO sign-in only" account that is not linked yet. After that the user is identified by the `iss`+`sub` pair, not by name.
 - If the ID token has no groups or no name, the panel takes them from UserInfo (checking that `sub` matches).
-- Failed SSO sign-ins count toward the common per-IP attempt limit and are written to the audit log (`login.oidc_failed`).
+- Failed SSO sign-ins count toward the shared per-IP attempt limit and are written to the audit log (`login.oidc_failed`).
 - Local 2FA is not requested when signing in through SSO: multi-factor authentication is the provider's job.
 
 ## Authentik
@@ -40,7 +40,7 @@ Security:
 
 1. *Clients → Create client*, type **OpenID Connect**, Client authentication **On**, Standard flow **On**.
 2. Valid redirect URIs: the address from the panel.
-3. By default, groups do not get into the token. *Client scopes → `<client>-dedicated` → Add mapper → By configuration → Group Membership*: Token Claim Name `groups`, **Add to ID token** and **Add to userinfo** enabled. With **Full group path** disabled, enter just `berth-admins` in the panel; with it enabled, enter the full path `/berth-admins`.
+3. By default, groups are not included in the token. *Client scopes → `<client>-dedicated` → Add mapper → By configuration → Group Membership*: Token Claim Name `groups`, **Add to ID token** and **Add to userinfo** enabled. With **Full group path** disabled, enter just `berth-admins` in the panel; with it enabled, enter the full path `/berth-admins`.
 4. Issuer URL: `https://keycloak.home.lan/realms/<realm>`.
 
 ## Authelia

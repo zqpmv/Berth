@@ -24,6 +24,7 @@ type overviewData struct {
 	Down        []string
 	Expiring    []string
 	CustomSoon  []model.CustomCert
+	ClientSoon  []store.ClientCert
 	Recent      []store.AuditEntry
 	DockerErr   string
 	Obs         overviewObs
@@ -41,6 +42,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		for _, c := range p.Certs {
 			if time.Until(c.NotAfter) < time.Duration(days)*24*time.Hour {
 				d.CustomSoon = append(d.CustomSoon, c)
+			}
+		}
+	}
+	if certs, err := s.st.ClientCerts(ctx); err == nil {
+		now, days := time.Now(), s.certWarnDays(ctx)
+		for _, c := range certs {
+			if expiresSoon(c, now, days) {
+				d.ClientSoon = append(d.ClientSoon, c)
 			}
 		}
 	}

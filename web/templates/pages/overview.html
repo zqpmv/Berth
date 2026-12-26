@@ -45,6 +45,7 @@
       {{else}}<p class="muted">{{template "icon" "check"}} {{$.T "ov.no_errors"}}</p>{{end}}
       {{if .Expiring}}<h3>{{$.T "nav.certs"}}</h3><ul class="plain">{{range .Expiring}}<li><span class="dot dot-warn"></span>{{.}}</li>{{end}}</ul>{{end}}
       {{if .CustomSoon}}<h3>{{$.T "ov.custom_expiring"}}</h3><ul class="plain">{{range .CustomSoon}}<li><span class="dot dot-warn"></span><a href="/certs#uploaded">{{.Name}}</a> — {{date .NotAfter}}</li>{{end}}</ul>{{end}}
+      {{if .ClientSoon}}<h3>{{$.T "ov.client_expiring"}}</h3><ul class="plain" id="client-soon">{{range .ClientSoon}}<li><span class="dot dot-warn"></span><a href="/certs/clients">{{.Name}}</a> — {{date .NotAfter}}</li>{{end}}</ul>{{end}}
       <dl class="kv compact">
         <dt>{{$.T "ov.last_apply"}}</dt><dd>{{time .Status.LastApply}}</dd>
         {{if not .Status.UpSince.IsZero}}<dt>{{$.T "ov.since"}}</dt><dd>{{time .Status.UpSince}}</dd>{{end}}

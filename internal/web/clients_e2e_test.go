@@ -51,10 +51,10 @@ func TestPanelClientCertificates(t *testing.T) {
 	post("/certs/clients", url.Values{"name": {"alice"}, "days": {"0"}}, 422)
 
 	// issue returns the certificate as the browser would get it from the .p12.
-	issue := func(name string) tls.Certificate {
+	issuedFrom := func(name, page string) tls.Certificate {
 		t.Helper()
 		// Unescaped as a browser reads the attributes ("+" arrives as &#43;).
-		page := html.UnescapeString(post("/certs/clients", url.Values{"name": {name}, "days": {"30"}}, 200))
+		page = html.UnescapeString(page)
 		pw := regexp.MustCompile(`id="p12-password">([a-z0-9-]+)<`).FindStringSubmatch(page)
 		p12 := regexp.MustCompile(`href="data:application/x-pkcs12;base64,([A-Za-z0-9+/=]+)"`).FindStringSubmatch(page)
 		pemB := regexp.MustCompile(`href="data:application/x-pem-file;base64,([A-Za-z0-9+/=]+)"`).FindStringSubmatch(page)
@@ -83,6 +83,10 @@ func TestPanelClientCertificates(t *testing.T) {
 			t.Fatalf("the PEM download is not a certificate with its key: %v", err)
 		}
 		return tls.Certificate{Certificate: [][]byte{cert.Raw}, PrivateKey: key, Leaf: cert}
+	}
+	issue := func(name string) tls.Certificate {
+		t.Helper()
+		return issuedFrom(name, post("/certs/clients", url.Values{"name": {name}, "days": {"30"}}, 200))
 	}
 	alice := issue("alice")
 	post("/sites", vault, 303)
@@ -316,4 +320,63 @@ func TestPanelClientCertificates(t *testing.T) {
 	if ca, _ := e.st.ClientCA(ctx); len(ca.Previous) != 0 {
 		t.Fatalf("%d earlier authorities are kept after everything was revoked", len(ca.Previous))
 	}
+
+	// ---- reissuing: a new certificate for the same name, the old one revoked ----
+	idOf := func(name string) int64 {
+		t.Helper()
+		list, _ := e.st.ClientCerts(ctx)
+		for _, c := range list {
+			if c.Name == name && c.RevokedAt == nil {
+				return c.ID
+			}
+		}
+		t.Fatalf("no valid certificate named %s", name)
+		return 0
+	}
+	heidi := issue("heidi")
+	mustOpen("heidi", &heidi)
+	heidiID := idOf("heidi")
+	heidi2 := issuedFrom("heidi", post(fmt.Sprintf("/certs/clients/%d/reissue", heidiID), url.Values{}, 200))
+	mustRefuse("heidi's replaced certificate", &heidi)
+	mustOpen("heidi's reissued certificate", &heidi2)
+	if d := heidi2.Leaf.NotAfter.Sub(heidi2.Leaf.NotBefore); d < 29*24*time.Hour || d > 31*24*time.Hour {
+		t.Fatalf("the reissued certificate is valid for %v, want the 30 days of the original", d)
+	}
+	// A revoked certificate is not reissued.
+	post(fmt.Sprintf("/certs/clients/%d/reissue", heidiID), url.Values{}, 422)
+	if code, _ := e.api(t, "POST", fmt.Sprintf("/api/v1/client-certs/%d/reissue", heidiID), tok, nil); code != 409 {
+		t.Fatalf("reissuing a revoked certificate through the API: %d, want 409", code)
+	}
+
+	// ---- a certificate about to expire is pointed out and reissued through the API ----
+	if _, page := e.do(t, "GET", "/certs/clients", nil, nil); strings.Contains(page, `id="clients-soon"`) {
+		t.Fatal("a warning about expiring certificates with none expiring")
+	}
+	ivan := issuedFrom("ivan", post("/certs/clients", url.Values{"name": {"ivan"}, "days": {"7"}}, 200))
+	if _, page := e.do(t, "GET", "/certs/clients", nil, nil); !strings.Contains(page, `id="clients-soon"`) {
+		t.Fatal("no warning on the page about a certificate that expires in a week")
+	}
+	if _, page := e.do(t, "GET", "/", nil, nil); !strings.Contains(page, `id="client-soon"`) || !strings.Contains(page, ">ivan<") {
+		t.Fatal("the overview does not name the expiring client certificate")
+	}
+	code, out = e.api(t, "GET", "/api/v1/client-certs", tok, nil)
+	if code != 200 || strings.Count(out, `"expires_soon": true`) != 1 {
+		t.Fatalf("API list, want one certificate expiring soon: %d %s", code, out)
+	}
+	code, out = e.api(t, "POST", fmt.Sprintf("/api/v1/client-certs/%d/reissue", idOf("ivan")), tok, nil)
+	if code != 201 {
+		t.Fatalf("API reissue: %d %s", code, out)
+	}
+	flat = nil
+	json.Unmarshal([]byte(out), &flat)
+	var certPEM, keyPEM string
+	json.Unmarshal(flat["cert_pem"], &certPEM)
+	json.Unmarshal(flat["key_pem"], &keyPEM)
+	ivan2, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+	if err != nil {
+		t.Fatalf("API reissue answer: %v", err)
+	}
+	mustRefuse("ivan's replaced certificate", &ivan)
+	mustOpen("ivan's reissued certificate", &ivan2)
+	mustOpen("heidi after ivan's reissue", &heidi2)
 }

@@ -62,8 +62,9 @@ var apiSchemas = obj{
 	"BackupList": arr(ref("Backup")),
 	"ClientCert": obj{"type": "object", "properties": obj{
 		"id": obj{"type": "integer"}, "name": str("Who it was issued to (the certificate's CN)"), "serial": str("Hex serial number"),
-		"status":     obj{"enum": []string{"valid", "revoked", "expired"}},
-		"not_before": obj{"type": "string", "format": "date-time"}, "not_after": obj{"type": "string", "format": "date-time"},
+		"status":       obj{"enum": []string{"valid", "revoked", "expired"}},
+		"expires_soon": obj{"type": "boolean", "description": "Valid, but expires within the warning period set on the Certificates page"},
+		"not_before":   obj{"type": "string", "format": "date-time"}, "not_after": obj{"type": "string", "format": "date-time"},
 		"created_by": str(""), "created_at": obj{"type": "string", "format": "date-time"}, "revoked_at": obj{"type": "string", "format": "date-time"}}},
 	"ClientCertList": arr(ref("ClientCert")),
 	"ClientCertInput": obj{"type": "object", "required": []string{"name"}, "additionalProperties": false, "properties": obj{
@@ -96,7 +97,7 @@ func (s *Server) openAPI() obj {
 			},
 		}
 		resp := op["responses"].(obj)
-		if rt.Method == "POST" && (strings.HasSuffix(rt.Path, "/sites") || strings.HasSuffix(rt.Path, "/publish") || strings.HasSuffix(rt.Path, "/backups") || strings.HasSuffix(rt.Path, "/client-certs")) {
+		if rt.Method == "POST" && (strings.HasSuffix(rt.Path, "/sites") || strings.HasSuffix(rt.Path, "/publish") || strings.HasSuffix(rt.Path, "/backups") || strings.HasSuffix(rt.Path, "/client-certs") || strings.HasSuffix(rt.Path, "/reissue")) {
 			resp["201"], resp["200"] = resp["200"], nil
 			delete(resp, "200")
 		}

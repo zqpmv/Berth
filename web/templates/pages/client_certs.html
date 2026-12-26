@@ -23,6 +23,7 @@
 
   <section class="card">
     <h2>{{$.T "cl.list"}}</h2>
+    {{if .Soon}}<p class="hint warn-text" id="clients-soon">{{$.T "cl.soon_hint" .Soon .WarnDays}}</p>{{end}}
     {{if .Certs}}
     <div class="table-wrap">
     <table class="table">
@@ -32,10 +33,11 @@
         <tr>
           <td><b>{{.Name}}</b><div class="cell-sub mono">{{.Serial}}</div></td>
           <td class="hide-sm small">{{date .CreatedAt}}{{if .CreatedBy}}<div class="cell-sub">{{.CreatedBy}}</div>{{end}}</td>
-          <td class="small">{{date .NotAfter}}{{if eq .Status "ok"}}<div class="cell-sub">{{until .NotAfter}}</div>{{end}}</td>
-          <td>{{if eq .Status "revoked"}}<span class="pill pill-red">{{$.T "cl.revoked"}}</span>{{else if eq .Status "expired"}}<span class="pill pill-red">{{$.T "ce.expired_s"}}</span>{{else}}<span class="pill pill-green">{{$.T "ce.ok"}}</span>{{end}}</td>
+          <td class="small">{{date .NotAfter}}{{if or (eq .Status "ok") (eq .Status "soon")}}<div class="cell-sub">{{until .NotAfter}}</div>{{end}}</td>
+          <td>{{if eq .Status "revoked"}}<span class="pill pill-red">{{$.T "cl.revoked"}}</span>{{else if eq .Status "expired"}}<span class="pill pill-red">{{$.T "ce.expired_s"}}</span>{{else if eq .Status "soon"}}<span class="pill pill-amber">{{$.T "cl.soon"}}</span>{{else}}<span class="pill pill-green">{{$.T "ce.ok"}}</span>{{end}}</td>
           <td class="right">
-            {{if eq .Status "ok"}}<form method="post" action="/certs/clients/{{.ID}}/revoke" class="inline" data-confirm="{{$.T "cl.revoke_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "cl.revoke"}}</button></form>
+            {{if and $.Data.CanSecrets (ne .Status "revoked")}}<form method="post" action="/certs/clients/{{.ID}}/reissue" class="inline" data-confirm="{{$.T "cl.reissue_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "cl.reissue"}}</button></form>{{end}}
+            {{if or (eq .Status "ok") (eq .Status "soon")}}<form method="post" action="/certs/clients/{{.ID}}/revoke" class="inline" data-confirm="{{$.T "cl.revoke_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "cl.revoke"}}</button></form>
             {{else}}<form method="post" action="/certs/clients/{{.ID}}/delete" class="inline" data-confirm="{{$.T "cl.delete_confirm" .Name}}"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-ghost">{{$.T "common.delete"}}</button></form>{{end}}
           </td>
         </tr>

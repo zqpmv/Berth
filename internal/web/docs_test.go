@@ -14,7 +14,8 @@ import (
 // in either language leads to a file that exists.
 func TestDocsTranslationsInStep(t *testing.T) {
 	root := filepath.Join("..", "..")
-	pairs := map[string]string{filepath.Join(root, "README.md"): filepath.Join(root, "README.en.md")}
+	pairs := map[string]string{filepath.Join(root, "README.md"): filepath.Join(root, "README.en.md"),
+		filepath.Join(root, "CHANGELOG.md"): filepath.Join(root, "CHANGELOG.en.md")}
 	ru, err := filepath.Glob(filepath.Join(root, "docs", "*.md"))
 	if err != nil || len(ru) == 0 {
 		t.Fatalf("no documents found: %v", err)

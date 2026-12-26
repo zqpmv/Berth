@@ -2,7 +2,7 @@
 
 *Translated from the [Russian original](../api.md), which is the source of truth.*
 
-- The OpenAPI 3.1 specification: `GET /api/openapi.json`; the page with the description is `/api/docs` (the "API documentation" link on the "My account" page).
+- The OpenAPI 3.1 specification: `GET /api/openapi.json`; a human-readable description is at `/api/docs` (the "API documentation" link on the "My account" page).
 - The base path is `/api/v1`. The format is JSON; unknown fields in the body are rejected (400), and the body size is limited to 1 MiB.
 - Authentication is by token only: `Authorization: Bearer berth_…`. The session cookie does not work for the API, so the API does not need CSRF protection.
 
@@ -10,10 +10,10 @@
 
 Tokens are created in **My account → API tokens**. A token is shown once; the database stores only its SHA-256.
 
-- A token's role is not higher than its owner's role. If the owner is demoted or disabled, the token is automatically limited to the owner's current role (or stops working).
+- A token's role cannot be higher than its owner's role. If the owner is demoted or disabled, the token is automatically limited to the owner's current role (or stops working).
 - The lifetime ranges from 1 day to unlimited; the time of last use is shown in the list.
-- An administrator sees and revokes all tokens on the "Users" page.
-- Actions made through the API are written to the audit log and marked with the token.
+- An administrator can see and revoke all tokens on the "Users" page.
+- Actions performed through the API are written to the audit log and marked with the token.
 
 ## Examples
 
@@ -48,7 +48,7 @@ curl -X POST -H "Authorization: Bearer $T" $P/api/v1/versions/12/rollback
 | `POST /versions/{id}/rollback` | admin |
 | `GET /audit` | admin |
 | `GET /backups`, `POST /backups` (password from the schedule) | admin |
-| `GET /client-certs`, `POST /client-certs`, `POST /client-certs/{id}/revoke`, `DELETE /client-certs/{id}`, `POST /client-certs/ca/rotate` | admin |
+| `GET /client-certs`, `POST /client-certs`, `POST /client-certs/{id}/reissue`, `POST /client-certs/{id}/revoke`, `DELETE /client-certs/{id}`, `POST /client-certs/ca/rotate` | admin |
 
 ### Client certificates
 
@@ -59,17 +59,18 @@ curl -sX POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' 
 jq -r .p12 anna.json | base64 -d > anna.p12; jq -r .p12_password anna.json
 
 curl -X POST   -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/revoke   # revoke, takes effect immediately
+curl -sX POST  -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/reissue > anna.json   # a new one for the same name and term, the old one is revoked
 curl -X DELETE -H "Authorization: Bearer $T" $P/api/v1/client-certs/7          # remove from the list (409 while it is valid)
 ```
 
-`POST /client-certs/ca/rotate` with the body `{"confirm":"ROTATE"}` replaces the authority and revokes all certificates; with `"keep_issued": true` the issued certificates keep working until they expire or are revoked. The file with the response to an issue request contains the private key, so store and delete it accordingly.
+`POST /client-certs/ca/rotate` with the body `{"confirm":"ROTATE"}` replaces the authority and revokes all certificates; with `"keep_issued": true` the issued certificates keep working until they expire or are revoked. In the list, a certificate that is about to expire has `"expires_soon": true`, which makes it easy to reissue certificates in advance. The file with the response to an issue request contains the private key, so store it and delete it with that in mind.
 
-The full list of paths, roles and body schemas is in `/api/openapi.json`. Changes made through the API follow the same path as changes made through the UI: validation, compilation, applying to Caddy, a new version in the history; on a Caddy error the database does not change (a 422 response with the error text).
+The full list of paths, roles and body schemas is in `/api/openapi.json`. Changes made through the API follow the same path as changes made through the UI: validation, compilation, applying to Caddy, a new version in the history; if Caddy returns an error, the database is not changed (a 422 response with the error text).
 
 | Code | When |
 |---|---|
 | 401 | no token, or the token is invalid, revoked or expired |
-| 403 | the token's role is not sufficient |
+| 403 | the token's role is insufficient |
 | 404 | the object was not found |
 | 409 | conflict: the host name is already taken by another site |
 | 422 | Caddy or validation rejected the change |
