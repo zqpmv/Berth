@@ -6,6 +6,8 @@ User-visible changes by version. The "Unreleased" section grows together with th
 
 ## Unreleased
 
+## 1.6.0 — 2026-12-26
+
 ### Added
 
 - **Warning about expiring client certificates:** an "expires soon" mark in the list, a line on "Overview" and `expires_soon` in the REST API. The warning period is the one set on the "Certificates" page.
