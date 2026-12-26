@@ -129,17 +129,18 @@ func (s *Server) apiClientDelete(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiClientCARotate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Confirm string `json:"confirm"`
+		Confirm    string `json:"confirm"`
+		KeepIssued bool   `json:"keep_issued"`
 	}
 	if err := decodeJSON(r, &in); err != nil {
 		apiErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if in.Confirm != "ROTATE" {
-		apiErr(w, http.StatusUnprocessableEntity, `this revokes every issued client certificate; send {"confirm": "ROTATE"}`)
+		apiErr(w, http.StatusUnprocessableEntity, `this replaces the client authority and, without "keep_issued": true, revokes every issued certificate; send {"confirm": "ROTATE"}`)
 		return
 	}
-	revoked, err := s.rotateClientCA(r)
+	revoked, err := s.rotateClientCA(r, in.KeepIssued)
 	if err != nil {
 		apiChangeErr(w, err)
 		return

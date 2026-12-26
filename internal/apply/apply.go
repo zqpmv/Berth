@@ -20,6 +20,7 @@ import (
 
 	"github.com/zqpmv/Berth/internal/caddyapi"
 	"github.com/zqpmv/Berth/internal/caddycfg"
+	"github.com/zqpmv/Berth/internal/clientpki"
 	"github.com/zqpmv/Berth/internal/model"
 	"github.com/zqpmv/Berth/internal/secret"
 	"github.com/zqpmv/Berth/internal/store"
@@ -169,6 +170,7 @@ func (a *Applier) ClientTrust(ctx context.Context) (model.ClientTrust, error) {
 			t.Leaves = append(t.Leaves, c.CertPEM)
 		}
 	}
+	t.OldCAs = clientpki.LiveAuthorities(ca.Previous, t.Leaves, now)
 	return t, nil
 }
 

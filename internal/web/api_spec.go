@@ -73,7 +73,8 @@ var apiSchemas = obj{
 		"ca_pem": str("The client authority"), "p12_password": str("Password of both .p12 files"),
 		"p12": str("PKCS #12, base64 (AES-256)"), "p12_legacy": str("PKCS #12, base64, old format (3DES, SHA-1) for systems that reject the modern one")}},
 	"ClientCARotateInput": obj{"type": "object", "required": []string{"confirm"}, "additionalProperties": false, "properties": obj{
-		"confirm": obj{"const": "ROTATE"}}},
+		"confirm":     obj{"const": "ROTATE"},
+		"keep_issued": obj{"type": "boolean", "default": false, "description": "Leave the issued certificates working until they expire or are revoked; the old authority stays trusted for them. Do not use it when the authority's key may have leaked."}}},
 	"ClientCARotated": obj{"type": "object", "properties": obj{
 		"ok": obj{"type": "boolean"}, "revoked": obj{"type": "integer", "description": "Certificates that stopped working"}, "ca_pem": str("The new authority")}},
 }

@@ -18,7 +18,7 @@
 
 ## Not done
 
-- Reissuing client certificates when the authority is replaced: the replacement revokes all certificates, and new ones are issued manually or through the REST API. There is no gradual replacement with a period during which both authorities are valid.
+- Reissuing client certificates: in a planned replacement of the authority the issued certificates work until they expire, but new ones in place of those about to expire are issued manually or through the REST API; there is no automatic renewal.
 - Importing a client `.p12` on macOS, iOS and Android has not been tested on real devices (see [security.md](security.md)).
 - The site-level TLS options `alpn` and `insecure_secrets_log`, and a custom configuration of client certificate verification with the `verifier` module (the panel uses `leaf` itself, for the certificates it has issued).
 - A separate form for `tracing`: it is an ordinary fragment directive.

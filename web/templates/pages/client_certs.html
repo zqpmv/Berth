@@ -68,6 +68,7 @@
       <dt>SHA-256</dt><dd class="mono small">{{.Fingerprint}}</dd>
       <dt>{{$.T "ce.expires"}}</dt><dd>{{date .NotAfter}}</dd>
     </dl>
+    {{if $.Data.OldCAs}}<p class="hint" id="old-cas">{{$.T "cl.old_cas"}} {{$.Data.OldCAs}}</p>{{end}}
     {{if $.Data.CASoon}}<p class="hint warn-text">{{$.T "cl.ca_soon"}}</p>{{end}}
     {{if $.Data.CanSecrets}}
     <details class="sub">
@@ -75,6 +76,7 @@
       <p class="hint">{{$.T "cl.rotate_hint"}}</p>
       <form method="post" action="/certs/clients/ca/rotate" class="form inline-form" autocomplete="off">
         <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="check row"><input type="checkbox" name="keep" value="1"><span>{{$.T "cl.rotate_keep"}}</span></label>
         <input name="confirm" placeholder="ROTATE" aria-label="{{$.T "cl.rotate_confirm"}}" required spellcheck="false">
         <button class="btn btn-danger">{{$.T "cl.rotate_btn"}}</button>
       </form>

@@ -28,6 +28,8 @@ type SiteTLS struct {
 // authority (PEM) and the certificates it issued that are still accepted.
 type ClientTrust struct {
 	CACert string
+	// OldCAs are replaced authorities whose certificates were left working.
+	OldCAs []string
 	Leaves []string
 }
 

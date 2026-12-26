@@ -269,4 +269,51 @@ func TestPanelClientCertificates(t *testing.T) {
 		t.Fatalf("API rotation: %d %s", code, out)
 	}
 	mustRefuse("erin after the API rotation", &erin)
+
+	// ---- a planned replacement keeps the issued certificates working ----
+	frank := issue("frank")
+	_, caBefore := e.do(t, "GET", "/certs/clients/ca.pem", nil, nil)
+	post("/certs/clients/ca/rotate", url.Values{"confirm": {"ROTATE"}, "keep": {"1"}}, 303)
+	_, caAfter := e.do(t, "GET", "/certs/clients/ca.pem", nil, nil)
+	if caAfter == caBefore {
+		t.Fatal("the authority did not change in a planned replacement")
+	}
+	mustOpen("frank after a replacement that keeps certificates", &frank)
+	grace := issue("grace")
+	mustOpen("grace, issued by the new authority", &grace)
+	mustOpen("frank after grace was issued", &frank)
+	if _, page := e.do(t, "GET", "/certs/clients", nil, nil); !strings.Contains(page, `id="old-cas"`) {
+		t.Fatal("the page does not say an earlier authority is still trusted")
+	}
+	// Twice in a row, through the API: both earlier authorities stay trusted.
+	code, out = e.api(t, "POST", "/api/v1/client-certs/ca/rotate", tok, map[string]any{"confirm": "ROTATE", "keep_issued": true})
+	if code != 200 || !strings.Contains(out, `"revoked": 0`) {
+		t.Fatalf("API rotation that keeps certificates: %d %s", code, out)
+	}
+	mustOpen("frank after two replacements", &frank)
+	mustOpen("grace after the second replacement", &grace)
+	if ca, _ := e.st.ClientCA(ctx); len(ca.Previous) != 2 {
+		t.Fatalf("%d earlier authorities are kept, want 2", len(ca.Previous))
+	}
+	// A kept certificate can still be revoked, and its authority is dropped
+	// at the next replacement because nothing it signed works any more.
+	list, _ = e.st.ClientCerts(ctx)
+	for _, c := range list {
+		if c.Name == "frank" {
+			post(fmt.Sprintf("/certs/clients/%d/revoke", c.ID), url.Values{}, 303)
+		}
+	}
+	mustRefuse("frank, revoked after the replacements", &frank)
+	mustOpen("grace after frank's revocation", &grace)
+	post("/certs/clients/ca/rotate", url.Values{"confirm": {"ROTATE"}, "keep": {"1"}}, 303)
+	mustOpen("grace after the third replacement", &grace)
+	if ca, _ := e.st.ClientCA(ctx); len(ca.Previous) != 1 {
+		t.Fatalf("%d earlier authorities are kept, want 1 (frank's is no longer needed)", len(ca.Previous))
+	}
+	// The replacement that revokes forgets the earlier authorities too.
+	post("/certs/clients/ca/rotate", url.Values{"confirm": {"ROTATE"}}, 303)
+	mustRefuse("grace after the replacement that revokes", &grace)
+	if ca, _ := e.st.ClientCA(ctx); len(ca.Previous) != 0 {
+		t.Fatalf("%d earlier authorities are kept after everything was revoked", len(ca.Previous))
+	}
 }

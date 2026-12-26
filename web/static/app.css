@@ -431,6 +431,7 @@ ul.plain li { flex-wrap: wrap; }
 .form-actions { flex-wrap: wrap; }
 .inline-form { flex-wrap: wrap; }
 .inline-form label.check { flex: 0 0 auto; }
+.inline-form label.check.row { flex: 1 1 100%; }
 .inline-form input[type=checkbox], .inline-form input[type=radio] { flex: 0 0 auto; width: auto; }
 @media (max-width: 520px) {
   .btn { white-space: normal; height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; }

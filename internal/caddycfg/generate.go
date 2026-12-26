@@ -568,7 +568,13 @@ func sitePolicy(s model.Site, trust model.ClientTrust) (obj, error) {
 			if leaves == nil {
 				leaves = []string{}
 			}
-			ca["ca"] = obj{"provider": "inline", "trusted_ca_certs": []string{base64.StdEncoding.EncodeToString(blk.Bytes)}}
+			roots := []string{base64.StdEncoding.EncodeToString(blk.Bytes)}
+			for _, old := range trust.OldCAs {
+				if b, _ := pem.Decode([]byte(old)); b != nil {
+					roots = append(roots, base64.StdEncoding.EncodeToString(b.Bytes))
+				}
+			}
+			ca["ca"] = obj{"provider": "inline", "trusted_ca_certs": roots}
 			ca["verifiers"] = []obj{{"verifier": "leaf", "leaf_certs_loaders": []obj{{"loader": "pem", "certificates": leaves}}}}
 		}
 		pol["client_authentication"] = ca

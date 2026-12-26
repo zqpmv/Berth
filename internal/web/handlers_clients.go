@@ -46,6 +46,7 @@ type clientsData struct {
 	CanSecrets bool
 	Days       int
 	CASoon     bool // the authority expires within a year
+	OldCAs     int  // replaced authorities that are still trusted
 	Name       string
 }
 
@@ -66,6 +67,7 @@ func (s *Server) clientsData(ctx context.Context) clientsData {
 	if ca, err := s.st.ClientCA(ctx); err == nil && ca.CertPEM != "" {
 		if c, err := clientpki.ParseCert(ca.CertPEM); err == nil {
 			d.CASoon = time.Until(c.NotAfter) < 365*24*time.Hour
+			d.OldCAs = len(ca.Previous)
 			d.CA = &RootInfo{PEM: ca.CertPEM, DER: c.Raw, Fingerprint: fingerprint(c.Raw), NotAfter: c.NotAfter, Subject: c.Subject.CommonName}
 		}
 	}
@@ -270,31 +272,60 @@ func (s *Server) deleteClient(r *http.Request, cert *store.ClientCert) error {
 	return nil
 }
 
-// rotateClientCA replaces the client authority. Every certificate of the old
-// one stops working: that is the point when its key may have leaked.
-func (s *Server) rotateClientCA(r *http.Request) (revoked int64, err error) {
+// rotateClientCA replaces the client authority. Without keep every
+// certificate of the old one stops working: that is the point when its key
+// may have leaked. With keep the issued certificates stay accepted until
+// they expire or are revoked, and the old authority stays trusted for them.
+func (s *Server) rotateClientCA(r *http.Request, keep bool) (revoked int64, err error) {
 	if !s.cfg.Applier.CanStoreSecrets() {
 		return 0, errNoSecretKey
 	}
+	now := time.Now()
 	var ca store.ClientCA
 	var key []byte
-	if ca.CertPEM, key, err = clientpki.NewCA(time.Now()); err != nil {
+	if ca.CertPEM, key, err = clientpki.NewCA(now); err != nil {
 		return 0, err
 	}
 	if ca.KeySealed, err = s.cfg.Applier.Seal(key); err != nil {
 		return 0, err
 	}
+	var leaves []string
+	if keep {
+		old, err := s.st.ClientCA(r.Context())
+		if err != nil {
+			return 0, err
+		}
+		certs, err := s.st.ClientCerts(r.Context())
+		if err != nil {
+			return 0, err
+		}
+		for _, c := range certs {
+			if c.Active(now) {
+				leaves = append(leaves, c.CertPEM)
+			}
+		}
+		ca.Previous = clientpki.LiveAuthorities(append(old.Previous, old.CertPEM), leaves, now)
+	}
 	err = s.changeClients(r, "replace the client certificate authority",
-		func(t *model.ClientTrust) { *t = model.ClientTrust{CACert: ca.CertPEM} },
+		func(t *model.ClientTrust) {
+			*t = model.ClientTrust{CACert: ca.CertPEM, OldCAs: ca.Previous, Leaves: leaves}
+		},
 		func(ctx context.Context) error {
 			if err := s.st.SaveClientCA(ctx, ca); err != nil {
 				return err
+			}
+			if keep {
+				return nil
 			}
 			revoked, err = s.st.RevokeAllClientCerts(ctx)
 			return err
 		})
 	if err == nil {
-		s.auditLog(r, "pki.client.ca_rotate", "client CA", fmt.Sprintf("%d certificates revoked", revoked))
+		detail := fmt.Sprintf("%d certificates revoked", revoked)
+		if keep {
+			detail = fmt.Sprintf("%d issued certificates kept", len(leaves))
+		}
+		s.auditLog(r, "pki.client.ca_rotate", "client CA", detail)
 	}
 	return revoked, err
 }
@@ -373,7 +404,7 @@ func (s *Server) clientCARotate(w http.ResponseWriter, r *http.Request) {
 		s.clientsFail(w, r, errors.New(T(pickLang(r), "cl.rotate_confirm_needed")), "")
 		return
 	}
-	if _, err := s.rotateClientCA(r); err != nil {
+	if _, err := s.rotateClientCA(r, r.FormValue("keep") != ""); err != nil {
 		if errors.Is(err, errNoSecretKey) {
 			err = errors.New(T(pickLang(r), "cl.no_key"))
 		}

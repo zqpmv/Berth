@@ -1132,6 +1132,9 @@ func (c ClientCert) Active(now time.Time) bool { return c.RevokedAt == nil && no
 type ClientCA struct {
 	CertPEM   string `json:"cert_pem"`
 	KeySealed []byte `json:"key_sealed"`
+	// Previous are the certificates of replaced authorities whose client
+	// certificates were left working; their keys are gone.
+	Previous []string `json:"previous,omitempty"`
 }
 
 // ClientCA returns the client authority; CertPEM is empty before the first

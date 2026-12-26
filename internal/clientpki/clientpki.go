@@ -173,3 +173,31 @@ func (i *Issued) P12(password string) ([]byte, error) {
 func (i *Issued) P12Legacy(password string) ([]byte, error) {
 	return pkcs12.Legacy.Encode(i.key, i.Cert, []*x509.Certificate{i.ca}, password)
 }
+
+// LiveAuthorities returns those of the replaced authorities cas (PEM) that
+// have not expired and signed at least one of leaves (PEM): the rest no
+// longer need to be trusted.
+func LiveAuthorities(cas, leaves []string, now time.Time) []string {
+	var parsed []*x509.Certificate
+	for _, l := range leaves {
+		if c, err := ParseCert(l); err == nil {
+			parsed = append(parsed, c)
+		}
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range cas {
+		ca, err := ParseCert(p)
+		if err != nil || !now.Before(ca.NotAfter) || seen[p] {
+			continue
+		}
+		for _, l := range parsed {
+			if l.CheckSignatureFrom(ca) == nil {
+				seen[p] = true
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}

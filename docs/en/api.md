@@ -62,7 +62,7 @@ curl -X POST   -H "Authorization: Bearer $T" $P/api/v1/client-certs/7/revoke   #
 curl -X DELETE -H "Authorization: Bearer $T" $P/api/v1/client-certs/7          # remove from the list (409 while it is valid)
 ```
 
-`POST /client-certs/ca/rotate` with the body `{"confirm":"ROTATE"}` replaces the authority and revokes all certificates. The file with the response to an issue request contains the private key, so store and delete it accordingly.
+`POST /client-certs/ca/rotate` with the body `{"confirm":"ROTATE"}` replaces the authority and revokes all certificates; with `"keep_issued": true` the issued certificates keep working until they expire or are revoked. The file with the response to an issue request contains the private key, so store and delete it accordingly.
 
 The full list of paths, roles and body schemas is in `/api/openapi.json`. Changes made through the API follow the same path as changes made through the UI: validation, compilation, applying to Caddy, a new version in the history; on a Caddy error the database does not change (a 422 response with the error text).
 
