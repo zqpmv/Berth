@@ -1,10 +1,10 @@
-# Berth
+<p align="center"><img src="web/static/favicon.svg" width="88" alt="Berth"></p>
 
-<img src="web/static/favicon.svg" width="48" align="right" alt="">
+<h1 align="center">Berth</h1>
 
-Веб-интерфейс для Caddy v2 («причал» для ваших контейнеров): видит Docker-контейнеры, публикует их в пару кликов, выпускает сертификаты встроенным CA без интернета, хранит историю конфигураций с откатом. Пользователи с ролями и 2FA, вход через SSO, зашифрованные резервные копии и REST API.
+<p align="center">Веб-интерфейс для Caddy v2 — «причал» для ваших контейнеров<br><a href="README.en.md">English</a></p>
 
-*English: [README.en.md](README.en.md).*
+Berth видит Docker-контейнеры, публикует их в пару кликов, выпускает сертификаты встроенным CA без интернета, хранит историю конфигураций с откатом. Пользователи с ролями и 2FA, вход через SSO, зашифрованные резервные копии и REST API.
 
 ![Контейнеры](docs/screenshots/03-containers.png)
 

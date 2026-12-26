@@ -1,10 +1,10 @@
-# Berth
+<p align="center"><img src="web/static/favicon.svg" width="88" alt="Berth"></p>
 
-<img src="web/static/favicon.svg" width="48" align="right" alt="">
+<h1 align="center">Berth</h1>
 
-A web UI for Caddy v2 (a "berth" for your containers): it sees Docker containers, publishes them in a couple of clicks, issues certificates from a built-in CA without internet access, and keeps a history of configurations with rollback. Users with roles and 2FA, SSO sign-in, encrypted backups and a REST API.
+<p align="center">A web UI for Caddy v2 — a "berth" for your containers<br><a href="README.md">Русская версия</a></p>
 
-*Русская версия: [README.md](README.md).*
+Berth sees Docker containers, publishes them in a couple of clicks, issues certificates from a built-in CA without internet access, and keeps a history of configurations with rollback. Users with roles and 2FA, SSO sign-in, encrypted backups and a REST API.
 
 ![Containers](docs/screenshots/03-containers.png)
 
