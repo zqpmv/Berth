@@ -1,7 +1,7 @@
 # HAProxy in TCP mode in front of Caddy, speaking PROXY protocol v2.
 services:
   haproxy:
-    image: haproxy:3.5.1-alpine
+    image: haproxy:3.5.2-alpine
     volumes:
       - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
     depends_on: [caddy]
